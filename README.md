@@ -54,7 +54,7 @@ weather-dashboard-ai/
 ├── www/                      # Web app (Capacitor webDir)
 │   ├── index.html
 │   ├── css/style.css
-│   ├── js/app.js
+│   ├── js/script.js
 │   ├── js/config.example.js  # API key template (copy to config.js)
 │   └── assets/
 ├── docs/                     # README images
