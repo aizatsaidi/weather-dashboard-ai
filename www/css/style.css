@@ -232,3 +232,86 @@ ion-tab-button { font-weight: 600; }
 .day-rain { display: flex; align-items: center; gap: 2px; color: #0284c7; font-size: 13px; font-weight: 600; }
 .day-temp { color: var(--text-muted); white-space: nowrap; }
 .day-temp strong { color: var(--text-strong); }
+
+/* =========================================================
+   Part 4: AI assistant
+   ========================================================= */
+.ai-context {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ai-context.ready { background: #dcfce7; color: #166534; }
+.ai-context ion-icon { font-size: 20px; flex-shrink: 0; }
+
+.chat-log { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
+.bubble {
+  max-width: 88%;
+  padding: 12px 14px;
+  border-radius: 18px;
+  font-size: 15px;
+  line-height: 1.5;
+  box-shadow: var(--card-shadow);
+}
+.bubble.user {
+  align-self: flex-end;
+  background: var(--brand);
+  color: #ffffff;
+  border-bottom-right-radius: 6px;
+}
+.bubble.ai {
+  align-self: flex-start;
+  background: #ffffff;
+  color: var(--text-strong);
+  border-bottom-left-radius: 6px;
+}
+.bubble.ai ul { margin: 6px 0; padding-left: 20px; }
+.bubble.error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; box-shadow: none; }
+.bubble.note {
+  align-self: center;
+  background: #e0e7ff;
+  color: #3730a3;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.bubble.thinking { display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+
+.suggestions { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 8px; }
+.suggestion {
+  --background: #ffffff;
+  --color: var(--brand-dark);
+  border: 1px solid #bfdbfe;
+  font-size: 13px;
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
+}
+
+/* Question box stays at the bottom of the screen while scrolling */
+.ask-row {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 10px 0 4px;
+  background: var(--ion-background-color);
+}
+.question-input {
+  flex: 1;
+  --background: #ffffff;
+  --border-radius: 16px;
+  --padding-start: 14px;
+  min-height: 48px;
+}
+.ask-btn {
+  --border-radius: 16px;
+  width: 52px;
+  height: 48px;
+  margin: 0;
+}

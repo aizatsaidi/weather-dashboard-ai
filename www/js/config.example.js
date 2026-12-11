@@ -7,6 +7,6 @@
 const CONFIG = {
   OWM_API_KEY: 'PASTE_YOUR_OPENWEATHERMAP_KEY_HERE',
   GEMINI_API_KEY: 'PASTE_YOUR_GEMINI_KEY_HERE',
-  GEMINI_MODEL: 'gemini-2.5-flash',
+  GEMINI_MODEL: 'gemini-flash-lite-latest',
   UNITS: 'metric' // metric = °C, m/s
 };

@@ -109,6 +109,7 @@ async function handleSearch() {
     // 6. Show the values on screen
     showCurrentWeather(data);
     showForecast();
+    startNewChat();   // the AI assistant now uses this new location
 
   } catch (error) {
     // Network problems end up here too (e.g. no internet)
@@ -479,4 +480,293 @@ function degreesToCompass(degrees) {
   const points = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
                   'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
   return points[Math.round((degrees % 360) / 22.5) % 16];
+}
+
+
+// =========================================================
+// Part 4: AI weather assistant (Google Gemini API)
+// =========================================================
+const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+// Flash-Lite answers quickly because it does not spend time "thinking" first
+const FALLBACK_MODEL = 'gemini-flash-lite-latest';  // used if the model in config.js is not available
+const BUSY_MODEL = 'gemini-flash-latest';           // backup model, used if the main one stays busy
+const MAX_RETRY_DELAY_MS = 5000;                    // longest wait between retries when Google is busy
+
+const questionInput = document.getElementById('questionInput');
+const askBtn = document.getElementById('askBtn');
+const chatLog = document.getElementById('chatLog');
+const aiContext = document.getElementById('aiContext');
+
+// Previous questions and answers for the CURRENT location, so the AI
+// can understand follow-up questions like "what about the day after?"
+let chatHistory = [];
+let isAsking = false;
+let thinkingBubble = null;   // the "Thinking..." bubble shown while waiting
+let stopController = null;   // lets the user cancel the AI request (Stop button)
+let activeModel = (typeof CONFIG !== 'undefined' && CONFIG.GEMINI_MODEL) || FALLBACK_MODEL;
+
+// The same button sends a question, or stops the AI while it is answering
+askBtn.addEventListener('click', () => {
+  if (isAsking) {
+    stopAssistant();
+  } else {
+    askAssistant(questionInput.value);
+  }
+});
+
+// Enter sends the question (Shift + Enter makes a new line)
+questionInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    if (!isAsking) askAssistant(questionInput.value);
+  }
+});
+
+// Tapping an example question asks it straight away
+document.querySelectorAll('.suggestion').forEach((chip) => {
+  chip.addEventListener('click', () => askAssistant(chip.textContent));
+});
+
+// Called after every successful search
+function startNewChat() {
+  const place = appState.current.name + ', ' + appState.current.sys.country;
+  chatHistory = [];   // forget answers about the previous location
+  aiContext.classList.add('ready');
+  aiContext.innerHTML = `<ion-icon name="checkmark-circle-outline"></ion-icon>
+    <span>Answering with OpenWeatherMap data for ${place}</span>`;
+  addBubble('note', 'Now using weather data for ' + place);
+}
+
+async function askAssistant(rawQuestion) {
+  const question = (rawQuestion || '').trim();
+  if (question === '' || isAsking) return;
+
+  addBubble('user', question);
+  questionInput.value = '';
+
+  // No weather data yet: ask the user to search first (no AI request needed)
+  if (!appState.current || !appState.forecast) {
+    addBubble('ai', 'I don\'t have any weather data yet. Please search for a town or city first using the search box at the top, then ask me again.');
+    return;
+  }
+
+  isAsking = true;
+  stopController = new AbortController();   // a new "stop switch" for this question
+  setAskButton('stop');
+  thinkingBubble = addBubble('thinking', '');
+  showThinking('Thinking...');
+  const thinking = thinkingBubble;
+
+  try {
+    const answer = await callGemini(question);
+
+    // Remember this exchange for follow-up questions
+    chatHistory.push({ role: 'user', parts: [{ text: question }] });
+    chatHistory.push({ role: 'model', parts: [{ text: answer }] });
+
+    thinking.remove();
+    addBubble('ai', answer);
+  } catch (error) {
+    thinking.remove();
+    if (error.name === 'AbortError') {
+      // The user tapped Stop: nothing is saved, the question can be asked again
+      addBubble('note', 'Stopped.');
+    } else {
+      addBubble('error', error.message);
+    }
+  } finally {
+    isAsking = false;
+    stopController = null;
+    thinkingBubble = null;
+    setAskButton('send');
+  }
+}
+
+// Cancel the AI request that is in progress
+function stopAssistant() {
+  if (stopController) stopController.abort();
+}
+
+// Switch the button between "send" (blue arrow) and "stop" (red square)
+function setAskButton(mode) {
+  const stopping = mode === 'stop';
+  askBtn.color = stopping ? 'danger' : 'primary';
+  askBtn.setAttribute('aria-label', stopping ? 'Stop the AI' : 'Ask');
+  askBtn.innerHTML = `<ion-icon slot="icon-only" name="${stopping ? 'stop' : 'send'}"></ion-icon>`;
+}
+
+// Send the question + weather data to Gemini with fetch(), return the answer text
+async function callGemini(question) {
+  const requestBody = {
+    // Instructions + the latest weather data (rebuilt every time, so it is never stale)
+    systemInstruction: { parts: [{ text: buildWeatherContext() }] },
+    // Earlier questions/answers for this location, then the new question
+    contents: [...chatHistory, { role: 'user', parts: [{ text: question }] }],
+    generationConfig: { temperature: 0.2 }
+  };
+
+  // Keep trying until there is an answer, a real error, or the user taps Stop.
+  // When Google is busy (503), switch between the main and backup models.
+  for (let attempt = 0; ; attempt++) {
+    const model = attempt % 2 === 0 ? activeModel : BUSY_MODEL;
+    const response = await sendToGemini(model, requestBody);
+
+    // Model name not available (404): switch to the Flash-Lite model and try again
+    if (response.status === 404 && activeModel !== FALLBACK_MODEL) {
+      console.warn(`Gemini model "${activeModel}" not found, using "${FALLBACK_MODEL}" instead.`);
+      activeModel = FALLBACK_MODEL;   // remember, so later questions go straight to it
+      attempt = -1;                   // start counting again with the new model
+      continue;
+    }
+
+    // Google is busy: tell the user, wait a little (longer each time), then retry
+    if (response.status === 503 || response.status === 500) {
+      showThinking('The AI is busy, still trying... Tap the red button to stop.');
+      await waitOrStop(Math.min(1000 * (attempt + 1), MAX_RETRY_DELAY_MS));
+      continue;
+    }
+
+    if (!response.ok) {
+      if (response.status === 400 || response.status === 403) {
+        throw new Error('The AI service rejected the request. Check the GEMINI_API_KEY in config.js.');
+      }
+      if (response.status === 429) {
+        throw new Error('Too many AI requests. Please wait a minute and try again.');
+      }
+      throw new Error('The AI service is having problems (HTTP ' + response.status + ').');
+    }
+
+    const data = await response.json();
+
+    // The answer text is inside candidates[0].content.parts
+    const parts = data.candidates && data.candidates[0] && data.candidates[0].content
+      ? data.candidates[0].content.parts : [];
+    const answer = parts.map((part) => part.text || '').join('').trim();
+
+    if (!answer) {
+      throw new Error('The AI did not return an answer. Please try rephrasing your question.');
+    }
+    return answer;
+  }
+}
+
+// Send one request to a Gemini model with fetch()
+async function sendToGemini(model, requestBody) {
+  try {
+    return await fetch(`${GEMINI_BASE}/${model}:generateContent`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': CONFIG.GEMINI_API_KEY
+      },
+      body: JSON.stringify(requestBody),
+      signal: stopController.signal   // lets the Stop button cancel this request
+    });
+  } catch (networkError) {
+    if (networkError.name === 'AbortError') throw networkError;   // stopped by the user
+    throw new Error('Could not reach the AI service. Check your internet connection and try again.');
+  }
+}
+
+// Wait for a number of milliseconds, but finish early if the user taps Stop
+function waitOrStop(ms) {
+  return new Promise((resolve, reject) => {
+    const signal = stopController.signal;
+    if (signal.aborted) return reject(new DOMException('Stopped by the user', 'AbortError'));
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(new DOMException('Stopped by the user', 'AbortError'));
+    }, { once: true });
+  });
+}
+
+// Build the instructions and weather data sent to the AI
+function buildWeatherContext() {
+  const current = appState.current;
+  const forecast = appState.forecast;
+  const tz = current.timezone;
+  const place = current.name + ', ' + current.sys.country;
+  const localStamp = (unix) => formatLocalDay(unix, tz) + ' ' + formatLocalTime(unix, tz);
+
+  // Raw API data, with readable local times added to make answers accurate
+  const weatherData = {
+    location: { name: current.name, country: current.sys.country, lat: current.coord.lat, lon: current.coord.lon },
+    units: {
+      temperature: '°C', wind_speed: 'm/s', pressure: 'hPa', humidity: '%', clouds: '%',
+      visibility: 'metres', rain_volume: 'mm', pop: 'probability of precipitation, 0 to 1 (0.6 = 60%)'
+    },
+    time_zone: {
+      utc_offset: formatUtcOffset(tz),
+      utc_offset_seconds: tz,
+      note: 'All *_local fields are already converted to the location\'s local time. dt, sunrise and sunset are Unix timestamps in UTC.'
+    },
+    data_retrieved_local: localStamp(Math.floor(Date.now() / 1000)),
+    current_weather: {
+      observed_local: localStamp(current.dt),
+      sunrise_local: localStamp(current.sys.sunrise),
+      sunset_local: localStamp(current.sys.sunset),
+      raw: current
+    },
+    forecast_3_hourly: forecast.list.map((item) => ({ time_local: localStamp(item.dt), raw: item }))
+  };
+
+  return `You are the weather assistant inside a mobile weather app.
+Answer the user's questions using ONLY the weather data below for ${place}.
+
+Rules:
+- Base every answer on the supplied data. Do not guess or use outside knowledge about the weather.
+- Clearly separate CURRENT weather (current_weather) from FORECASTS (forecast_3_hourly). Say "currently" or "forecast" so the user knows which one you mean.
+- Give times in the location's local time (use the *_local fields), e.g. "Sun 13 Dec 2:00 PM".
+- "Today" and "tomorrow" are based on the location's local date in data_retrieved_local.
+- Include units (°C, %, m/s, hPa, mm). Convert pop to a percentage.
+- If the data cannot answer the question (e.g. more than 5 days ahead, or not about weather), say so politely.
+- Keep answers short and friendly: 1 to 4 sentences, or a short bullet list for several time periods.
+- Use plain text. You may use **bold** and "- " bullets.
+
+WEATHER DATA (JSON):
+${JSON.stringify(weatherData)}`;
+}
+
+// Change the text of the "Thinking..." bubble
+function showThinking(text) {
+  if (thinkingBubble) {
+    thinkingBubble.innerHTML = '<ion-spinner name="dots"></ion-spinner> ' + escapeHtml(text);
+  }
+}
+
+// Add a chat bubble ("user", "ai", "error", "note" or "thinking") and scroll to it
+function addBubble(type, text) {
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble ' + (type === 'error' || type === 'thinking' || type === 'note' ? 'ai ' + type : type);
+  bubble.innerHTML = type === 'ai' ? formatAnswer(text) : escapeHtml(text);
+  chatLog.appendChild(bubble);
+  setTimeout(() => document.getElementById('mainContent').scrollToBottom(300), 50);
+  return bubble;
+}
+
+// Turn the AI's simple formatting (**bold**, "- " bullets) into HTML safely
+function formatAnswer(text) {
+  const lines = escapeHtml(text).split('\n');
+  let html = '';
+  let inList = false;
+  lines.forEach((line) => {
+    const bullet = line.match(/^\s*[-*•]\s+(.*)/);
+    if (bullet) {
+      if (!inList) { html += '<ul>'; inList = true; }
+      html += '<li>' + bullet[1] + '</li>';
+    } else {
+      if (inList) { html += '</ul>'; inList = false; }
+      if (line.trim() !== '') html += line + '<br />';
+    }
+  });
+  if (inList) html += '</ul>';
+  return html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/(<br \/>)+$/, '');
+}
+
+// Stop text from being treated as HTML
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
 }

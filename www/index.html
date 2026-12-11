@@ -57,12 +57,37 @@
         </div>
       </section>
 
-      <!-- Tab 3: AI assistant (added in Part 4) -->
+      <!-- Tab 3: AI weather assistant -->
       <section id="view-ai" class="tab-view hidden">
-        <div class="empty-state">
-          <ion-icon name="sparkles-outline"></ion-icon>
-          <h2>AI weather assistant</h2>
-          <p>Coming soon: ask questions about the weather data.</p>
+        <!-- Which location's data the assistant is using -->
+        <div id="aiContext" class="ai-context">
+          <ion-icon name="information-circle-outline"></ion-icon>
+          <span>No weather data yet. Search for a town or city first.</span>
+        </div>
+
+        <!-- Answer area: questions and answers appear here -->
+        <div id="chatLog" class="chat-log">
+          <div class="bubble ai">
+            Hi! I'm your weather assistant. Search for a place, then ask me about its
+            current weather or the 5-day forecast.
+          </div>
+        </div>
+
+        <!-- Example questions (tap to ask) -->
+        <div class="suggestions">
+          <ion-chip class="suggestion">What's the weather like right now?</ion-chip>
+          <ion-chip class="suggestion">What time is sunrise and sunset in this location?</ion-chip>
+          <ion-chip class="suggestion">When will the temperature be highest tomorrow?</ion-chip>
+          <ion-chip class="suggestion">Which periods in the next five days may be rainy?</ion-chip>
+        </div>
+
+        <!-- Question input + submit button -->
+        <div class="ask-row">
+          <ion-textarea id="questionInput" class="question-input" fill="outline" auto-grow="true" rows="1"
+                        placeholder="Ask about the weather..." aria-label="Your question"></ion-textarea>
+          <ion-button id="askBtn" class="ask-btn" aria-label="Ask">
+            <ion-icon slot="icon-only" name="send"></ion-icon>
+          </ion-button>
         </div>
       </section>
     </ion-content>
