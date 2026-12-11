@@ -1,0 +1,22 @@
+# API keys — never commit
+www/js/config.js
+.env
+
+# Dependencies
+node_modules/
+
+# Capacitor native platforms (regenerated with `npx cap add android`)
+android/
+ios/
+
+# Build outputs
+*.apk
+*.aab
+dist/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
