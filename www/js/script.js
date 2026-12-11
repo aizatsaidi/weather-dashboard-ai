@@ -16,12 +16,12 @@ const result = document.getElementById('result');
 // ---------- Run handleSearch() when Search is tapped ----------
 searchBtn.addEventListener('click', handleSearch);
 
-// ---------- Step 3: get the current weather from OpenWeatherMap ----------
+// ---------- Get the current weather from OpenWeatherMap ----------
 async function handleSearch() {
   const city = (cityInput.value || '').trim();
 
   if (city === '') {
-    result.textContent = 'Please type a town or city first.';
+    showMessage('error', 'alert-circle-outline', 'Please type a town or city first.');
     return;
   }
 
@@ -29,8 +29,8 @@ async function handleSearch() {
   // spaces (e.g. "Kuala Lumpur") safe to put in a web address.
   const url = `${OWM_BASE}/weather?q=${encodeURIComponent(city)}&units=metric&appid=${CONFIG.OWM_API_KEY}`;
 
-  // Loading feedback: show a message and stop double-taps
-  result.textContent = 'Loading weather for ' + city + '...';
+  // Loading feedback: show a spinner message and stop double-taps
+  showMessage('loading', null, 'Loading weather for ' + city + '...');
   searchBtn.disabled = true;
 
   try {
@@ -51,7 +51,7 @@ async function handleSearch() {
     // 3. Turn the reply into a JavaScript object
     const data = await response.json();
 
-    // 4. Show the values (Step 4 will make this look nicer)
+    // 4. Show the values on screen
     showCurrentWeather(data);
 
   } catch (error) {
@@ -59,7 +59,7 @@ async function handleSearch() {
     const message = error.message === 'Failed to fetch'
       ? 'Could not connect. Check your internet connection.'
       : error.message;
-    result.textContent = message;
+    showMessage('error', 'alert-circle-outline', message);
 
   } finally {
     // Runs whether it worked or not
@@ -67,37 +67,110 @@ async function handleSearch() {
   }
 }
 
-// ---------- Display the current weather ----------
+// ---------- Step 4: display the current weather ----------
 function showCurrentWeather(data) {
-  // Values come from different parts of the JSON reply
+  const tz = data.timezone;              // seconds from UTC for this place
+  const condition = data.weather[0];     // weather is an array, take the first item
+
+  // Values from the JSON reply
   const place = data.name + ', ' + data.sys.country;
   const temp = Math.round(data.main.temp);
   const feelsLike = Math.round(data.main.feels_like);
-  const description = data.weather[0].description; // weather is an array
+  const tempMax = Math.round(data.main.temp_max);
+  const tempMin = Math.round(data.main.temp_min);
   const humidity = data.main.humidity;
   const pressure = data.main.pressure;
-  const wind = data.wind.speed;
+  const windSpeed = data.wind.speed.toFixed(1);
+  const windFrom = degreesToCompass(data.wind.deg);
   const clouds = data.clouds.all;
-  const sunrise = formatLocalTime(data.sys.sunrise, data.timezone);
-  const sunset = formatLocalTime(data.sys.sunset, data.timezone);
+  const visibilityKm = (data.visibility / 1000).toFixed(1);
+  const rain = data.rain && data.rain['1h'] ? data.rain['1h'] : 0; // only sent when it rained
+
+  // OpenWeatherMap provides a picture for each weather type
+  const iconUrl = `https://openweathermap.org/img/wn/${condition.icon}@4x.png`;
 
   result.innerHTML = `
-    <ion-card>
-      <ion-card-header>
-        <ion-card-subtitle>${place}</ion-card-subtitle>
-        <ion-card-title>${temp}°C, ${description}</ion-card-title>
-      </ion-card-header>
-      <ion-card-content>
-        <p>Feels like: ${feelsLike}°C</p>
-        <p>Humidity: ${humidity}%</p>
-        <p>Pressure: ${pressure} hPa</p>
-        <p>Wind speed: ${wind} m/s</p>
-        <p>Cloud cover: ${clouds}%</p>
-        <p>Sunrise: ${sunrise}</p>
-        <p>Sunset: ${sunset}</p>
-      </ion-card-content>
-    </ion-card>
+    <div class="hero-card ${themeFor(condition)}">
+      <div class="hero-top">
+        <div>
+          <div class="hero-place"><ion-icon name="location"></ion-icon> ${place}</div>
+          <div class="hero-local">Local time ${formatLocalTime(data.dt, tz)} · ${formatUtcOffset(tz)}</div>
+        </div>
+        <img class="hero-icon" src="${iconUrl}" alt="${condition.description}" />
+      </div>
+      <div class="hero-temp">${temp}<span class="hero-unit">°C</span></div>
+      <div class="hero-desc">${condition.description}</div>
+      <div class="hero-meta">
+        <span><ion-icon name="thermometer-outline"></ion-icon> Feels like <strong>${feelsLike}°C</strong></span>
+        <span><ion-icon name="swap-vertical-outline"></ion-icon> H <strong>${tempMax}°C</strong> / L <strong>${tempMin}°C</strong></span>
+      </div>
+    </div>
+
+    <h3 class="section-title">Current conditions</h3>
+    <div class="tile-grid">
+      <div class="tile">
+        <div class="tile-head"><ion-icon name="water-outline"></ion-icon> Humidity</div>
+        <div class="tile-value">${humidity}<small>%</small></div>
+        <div class="tile-bar"><span style="width:${humidity}%"></span></div>
+      </div>
+      <div class="tile">
+        <div class="tile-head"><ion-icon name="flag-outline"></ion-icon> Wind</div>
+        <div class="tile-value">${windSpeed}<small>m/s</small></div>
+        <div class="tile-sub">From ${windFrom}</div>
+      </div>
+      <div class="tile">
+        <div class="tile-head"><ion-icon name="speedometer-outline"></ion-icon> Pressure</div>
+        <div class="tile-value">${pressure}<small>hPa</small></div>
+        <div class="tile-sub">Sea level</div>
+      </div>
+      <div class="tile">
+        <div class="tile-head"><ion-icon name="cloud-outline"></ion-icon> Cloud cover</div>
+        <div class="tile-value">${clouds}<small>%</small></div>
+        <div class="tile-bar"><span style="width:${clouds}%"></span></div>
+      </div>
+      <div class="tile">
+        <div class="tile-head"><ion-icon name="eye-outline"></ion-icon> Visibility</div>
+        <div class="tile-value">${visibilityKm}<small>km</small></div>
+      </div>
+      <div class="tile">
+        <div class="tile-head"><ion-icon name="umbrella-outline"></ion-icon> Rain (last hour)</div>
+        <div class="tile-value">${rain}<small>mm</small></div>
+      </div>
+    </div>
+
+    <h3 class="section-title">Sun</h3>
+    <div class="sun-card">
+      <div class="sun-item">
+        <ion-icon name="sunny-outline" class="sunrise-icon"></ion-icon>
+        <div><div class="sun-label">Sunrise</div><div class="sun-time">${formatLocalTime(data.sys.sunrise, tz)}</div></div>
+      </div>
+      <div class="sun-divider"></div>
+      <div class="sun-item">
+        <ion-icon name="moon-outline" class="sunset-icon"></ion-icon>
+        <div><div class="sun-label">Sunset</div><div class="sun-time">${formatLocalTime(data.sys.sunset, tz)}</div></div>
+      </div>
+    </div>
+
+    <p class="footnote">Times shown in ${place} local time · Data from OpenWeatherMap</p>
   `;
+}
+
+// ---------- Show a loading or error message in the result area ----------
+function showMessage(type, iconName, text) {
+  const icon = iconName
+    ? `<ion-icon name="${iconName}"></ion-icon>`
+    : '<ion-spinner name="crescent"></ion-spinner>';
+  result.innerHTML = `<div class="message ${type}">${icon}<span>${text}</span></div>`;
+}
+
+// ---------- Pick a card colour based on the weather ----------
+// Weather condition codes: 2xx thunderstorm, 3xx–5xx drizzle/rain, 800 clear sky
+function themeFor(condition) {
+  if (condition.id >= 200 && condition.id < 300) return 'theme-storm';
+  if (condition.id >= 300 && condition.id < 600) return 'theme-rain';
+  if (condition.icon.endsWith('n')) return 'theme-night'; // icon codes ending in "n" = night
+  if (condition.id === 800) return 'theme-clear';
+  return '';
 }
 
 // ---------- Show a time in the SEARCHED place's local time ----------
@@ -112,4 +185,20 @@ function formatLocalTime(unixSeconds, offsetSeconds) {
     minute: '2-digit',
     hour12: true
   });
+}
+
+// 28800 -> "UTC+08:00"
+function formatUtcOffset(offsetSeconds) {
+  const sign = offsetSeconds >= 0 ? '+' : '-';
+  const abs = Math.abs(offsetSeconds);
+  const hours = String(Math.floor(abs / 3600)).padStart(2, '0');
+  const minutes = String(Math.floor((abs % 3600) / 60)).padStart(2, '0');
+  return `UTC${sign}${hours}:${minutes}`;
+}
+
+// Wind direction in degrees -> compass point (e.g. 286 -> "WNW")
+function degreesToCompass(degrees) {
+  const points = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
+                  'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  return points[Math.round((degrees % 360) / 22.5) % 16];
 }
