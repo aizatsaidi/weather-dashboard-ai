@@ -12,6 +12,7 @@ const OWM_BASE = 'https://api.openweathermap.org/data/2.5';
 const cityInput = document.getElementById('cityInput');
 const searchBtn = document.getElementById('searchBtn');
 const result = document.getElementById('result');
+const statusArea = document.getElementById('statusArea');
 const forecastArea = document.getElementById('forecastArea');
 const tabBar = document.getElementById('tabBar');
 
@@ -30,6 +31,28 @@ let rainChart = null;
 // ---------- Run handleSearch() when Search is tapped ----------
 searchBtn.addEventListener('click', handleSearch);
 
+// Quick-pick city buttons on the welcome screen
+document.querySelectorAll('.quick-city').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    cityInput.value = chip.dataset.city;
+    handleSearch();
+  });
+});
+
+// Show the last searched place as the first quick-pick button (saved with localStorage)
+const lastCity = localStorage.getItem('lastCity');
+if (lastCity) {
+  const chip = document.createElement('ion-chip');
+  chip.className = 'quick-city last-city';
+  chip.innerHTML = '<ion-icon name="time-outline"></ion-icon><ion-label></ion-label>';
+  chip.querySelector('ion-label').textContent = lastCity;
+  chip.addEventListener('click', () => {
+    cityInput.value = lastCity;
+    handleSearch();
+  });
+  document.getElementById('quickCities').prepend(chip);
+}
+
 // Pressing Enter (or Search on the phone keyboard) also searches
 cityInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') handleSearch();
@@ -46,6 +69,7 @@ function showTab(tabName) {
   tabBar.selectedTab = tabName;
   document.querySelectorAll('.tab-view').forEach((view) => view.classList.add('hidden'));
   document.getElementById('view-' + tabName).classList.remove('hidden');
+  document.getElementById('askBar').classList.toggle('hidden', tabName !== 'ai');
   document.getElementById('mainContent').scrollToTop(200);
 
   // Charts drawn while their tab was hidden need to be resized when shown
@@ -72,6 +96,7 @@ async function handleSearch() {
   // Loading feedback: show a spinner message and stop double-taps
   showTab('weather');   // results appear on the Weather tab
   showMessage('loading', null, 'Loading weather for ' + city + '...');
+  showSkeleton(true);   // grey placeholder shapes while waiting
   searchBtn.disabled = true;
 
   try {
@@ -107,7 +132,10 @@ async function handleSearch() {
     appState.forecast = forecast;
 
     // 6. Show the values on screen
+    clearMessage();
     showCurrentWeather(data);
+    document.getElementById('mainContent').scrollToTop(300);   // show the top of the new result
+    localStorage.setItem('lastCity', data.name + ', ' + data.sys.country);   // remember for next time
     showForecast();
     startNewChat();   // the AI assistant now uses this new location
 
@@ -121,6 +149,7 @@ async function handleSearch() {
   } finally {
     // Runs whether it worked or not
     searchBtn.disabled = false;
+    showSkeleton(false);   // on an error, the previous result comes back
   }
 }
 
@@ -146,73 +175,312 @@ function showCurrentWeather(data) {
   // OpenWeatherMap provides a picture for each weather type
   const iconUrl = `https://openweathermap.org/img/wn/${condition.icon}@4x.png`;
 
+  // Change the whole app's sky to match this weather
+  setSky(condition);
+  document.getElementById('brandSub').textContent = 'Showing ' + place;
+
   result.innerHTML = `
-    <div class="hero-card ${themeFor(condition)}">
-      <div class="hero-top">
-        <div>
-          <div class="hero-place"><ion-icon name="location"></ion-icon> ${place}</div>
-          <div class="hero-local">Local time ${formatLocalTime(data.dt, tz)} · ${formatUtcOffset(tz)}</div>
-        </div>
+    <div class="hero fade-in">
+      <div class="hero-place"><ion-icon name="location"></ion-icon> ${place}</div>
+      <div class="hero-local">Local time ${formatLocalDay(data.dt, tz)}, ${formatLocalTime(data.dt, tz)} · ${formatUtcOffset(tz)}</div>
+      <div class="hero-main">
         <img class="hero-icon" src="${iconUrl}" alt="${condition.description}" />
+        <div class="hero-temp">${temp}<span class="hero-unit">°C</span></div>
       </div>
-      <div class="hero-temp">${temp}<span class="hero-unit">°C</span></div>
       <div class="hero-desc">${condition.description}</div>
       <div class="hero-meta">
         <span><ion-icon name="thermometer-outline"></ion-icon> Feels like <strong>${feelsLike}°C</strong></span>
-        <span><ion-icon name="swap-vertical-outline"></ion-icon> H <strong>${tempMax}°C</strong> / L <strong>${tempMin}°C</strong></span>
+        <span><ion-icon name="swap-vertical-outline"></ion-icon> H <strong>${tempMax}°</strong> · L <strong>${tempMin}°</strong></span>
       </div>
     </div>
 
-    <h3 class="section-title">Current conditions</h3>
-    <div class="tile-grid">
-      <div class="tile">
-        <div class="tile-head"><ion-icon name="water-outline"></ion-icon> Humidity</div>
-        <div class="tile-value">${humidity}<small>%</small></div>
-        <div class="tile-bar"><span style="width:${humidity}%"></span></div>
-      </div>
-      <div class="tile">
-        <div class="tile-head"><ion-icon name="flag-outline"></ion-icon> Wind</div>
-        <div class="tile-value">${windSpeed}<small>m/s</small></div>
-        <div class="tile-sub">From ${windFrom}</div>
-      </div>
-      <div class="tile">
-        <div class="tile-head"><ion-icon name="speedometer-outline"></ion-icon> Pressure</div>
-        <div class="tile-value">${pressure}<small>hPa</small></div>
-        <div class="tile-sub">Sea level</div>
-      </div>
-      <div class="tile">
-        <div class="tile-head"><ion-icon name="cloud-outline"></ion-icon> Cloud cover</div>
-        <div class="tile-value">${clouds}<small>%</small></div>
-        <div class="tile-bar"><span style="width:${clouds}%"></span></div>
-      </div>
-      <div class="tile">
-        <div class="tile-head"><ion-icon name="eye-outline"></ion-icon> Visibility</div>
-        <div class="tile-value">${visibilityKm}<small>km</small></div>
-      </div>
-      <div class="tile">
-        <div class="tile-head"><ion-icon name="umbrella-outline"></ion-icon> Rain (last hour)</div>
-        <div class="tile-value">${rain}<small>mm</small></div>
+    ${buildInsight()}
+
+    <h3 class="section-title fade-in">Next 24 hours <small>Swipe →</small></h3>
+    <div class="hourly fade-in">${buildHourly()}</div>
+
+    <h3 class="section-title fade-in">Current conditions</h3>
+    <div class="tile-grid fade-in">
+      ${buildTiles(data)}
+    </div>
+
+    <h3 class="section-title fade-in">Sun</h3>
+    <div class="sun-card fade-in">
+      ${buildSunArc(data)}
+      <div class="sun-row">
+        <div class="sun-item">
+          <ion-icon name="sunny-outline" class="sunrise-icon"></ion-icon>
+          <div><div class="sun-label">Sunrise</div><div class="sun-time">${formatLocalTime(data.sys.sunrise, tz)}</div></div>
+        </div>
+        <div class="sun-divider"></div>
+        <div class="sun-item">
+          <ion-icon name="moon-outline" class="sunset-icon"></ion-icon>
+          <div><div class="sun-label">Sunset</div><div class="sun-time">${formatLocalTime(data.sys.sunset, tz)}</div></div>
+        </div>
       </div>
     </div>
 
-    <h3 class="section-title">Sun</h3>
-    <div class="sun-card">
-      <div class="sun-item">
-        <ion-icon name="sunny-outline" class="sunrise-icon"></ion-icon>
-        <div><div class="sun-label">Sunrise</div><div class="sun-time">${formatLocalTime(data.sys.sunrise, tz)}</div></div>
-      </div>
-      <div class="sun-divider"></div>
-      <div class="sun-item">
-        <ion-icon name="moon-outline" class="sunset-icon"></ion-icon>
-        <div><div class="sun-label">Sunset</div><div class="sun-time">${formatLocalTime(data.sys.sunset, tz)}</div></div>
-      </div>
-    </div>
-
-    <p class="footnote">
+    <p class="footnote fade-in">
       Times shown in ${place} local time · Data from OpenWeatherMap<br />
       5-day forecast loaded (${appState.forecast.list.length} time points, every 3 hours)
     </p>
   `;
+
+  // The "Ask AI" button on the insight card
+  const insightBtn = document.getElementById('insightBtn');
+  if (insightBtn) {
+    insightBtn.addEventListener('click', () => {
+      showTab('ai');
+      askAssistant(insightBtn.dataset.question);
+    });
+  }
+}
+
+// ---------- Current conditions tiles, each with a small visual ----------
+function buildTiles(data) {
+  const humidity = data.main.humidity;
+  const pressure = data.main.pressure;
+  const wind = data.wind.speed;
+  const windDeg = data.wind.deg || 0;
+  const clouds = data.clouds.all;
+  const visibilityKm = (data.visibility ?? 0) / 1000;
+  const rain = data.rain && data.rain['1h'] ? data.rain['1h'] : 0;   // only sent when it rained
+
+  // Plain-language labels for each value
+  const humidityLabel = humidity < 30 ? 'Dry' : humidity <= 60 ? 'Comfortable' : 'Humid';
+  const windLabel = wind < 0.5 ? 'Calm' : wind < 3.4 ? 'Light breeze' : wind < 8 ? 'Moderate wind' : wind < 13.9 ? 'Strong wind' : 'Gale';
+  const pressureLabel = pressure < 1009 ? 'Low pressure' : pressure > 1022 ? 'High pressure' : 'Normal';
+  const cloudLabel = clouds < 12 ? 'Clear' : clouds < 45 ? 'Partly cloudy' : clouds < 85 ? 'Mostly cloudy' : 'Overcast';
+  const visLabel = visibilityKm >= 10 ? 'Clear view' : visibilityKm >= 4 ? 'Moderate' : 'Poor';
+  const rainLabel = rain === 0 ? 'Dry hour' : rain < 2.5 ? 'Light rain' : rain < 7.6 ? 'Moderate rain' : 'Heavy rain';
+
+  // Pressure gauge: 980 hPa (left) to 1040 hPa (right)
+  const pressurePos = Math.min(1, Math.max(0, (pressure - 980) / 60));
+  const needle = Math.PI * (1 - pressurePos);
+  const nx = 26 + 18 * Math.cos(needle);
+  const ny = 26 - 18 * Math.sin(needle);
+
+  // Raindrop fill: 0 mm = empty, 10 mm or more = full
+  const dropFill = Math.min(1, rain / 10);
+
+  return `
+    <div class="tile t-humidity">
+      <div class="tile-head"><ion-icon name="water"></ion-icon> Humidity</div>
+      <div class="tile-body">
+        <div><div class="tile-value">${humidity}<small>%</small></div><div class="tile-sub">${humidityLabel}</div></div>
+        ${ring(humidity)}
+      </div>
+    </div>
+    <div class="tile t-wind">
+      <div class="tile-head"><ion-icon name="flag"></ion-icon> Wind</div>
+      <div class="tile-body">
+        <div><div class="tile-value">${wind.toFixed(1)}<small>m/s</small></div><div class="tile-sub">${windLabel} · ${degreesToCompass(windDeg)}</div></div>
+        <svg class="gauge" viewBox="0 0 52 52" aria-label="Wind from ${degreesToCompass(windDeg)}">
+          <circle cx="26" cy="26" r="21" class="g-track" />
+          <text x="26" y="10" class="g-n">N</text>
+          <!-- Arrow points where the wind is blowing TO (opposite of where it comes from) -->
+          <g transform="rotate(${windDeg + 180} 26 26)">
+            <path d="M26 9 L32 30 L26 26 L20 30 Z" class="g-arrow" />
+          </g>
+        </svg>
+      </div>
+    </div>
+    <div class="tile t-pressure">
+      <div class="tile-head"><ion-icon name="speedometer"></ion-icon> Pressure</div>
+      <div class="tile-body">
+        <div><div class="tile-value">${pressure}<small>hPa</small></div><div class="tile-sub">${pressureLabel}</div></div>
+        <svg class="gauge" viewBox="0 0 52 34" aria-hidden="true">
+          <path d="M6 30 A20 20 0 0 1 46 30" class="g-track-arc" />
+          <path d="M6 30 A20 20 0 0 1 46 30" class="g-fill-arc" pathLength="100" stroke-dasharray="${pressurePos * 100} 100" />
+          <line x1="26" y1="30" x2="${nx}" y2="${ny + 4}" class="g-needle" />
+          <circle cx="26" cy="30" r="3" class="g-hub" />
+        </svg>
+      </div>
+    </div>
+    <div class="tile t-clouds">
+      <div class="tile-head"><ion-icon name="cloud"></ion-icon> Cloud cover</div>
+      <div class="tile-body">
+        <div><div class="tile-value">${clouds}<small>%</small></div><div class="tile-sub">${cloudLabel}</div></div>
+        ${ring(clouds)}
+      </div>
+    </div>
+    <div class="tile t-visibility">
+      <div class="tile-head"><ion-icon name="eye"></ion-icon> Visibility</div>
+      <div class="tile-value">${visibilityKm.toFixed(1)}<small>km</small></div>
+      <div class="tile-sub">${visLabel}</div>
+      <div class="tile-bar"><span style="width:${Math.min(100, visibilityKm * 10)}%"></span></div>
+    </div>
+    <div class="tile t-rain">
+      <div class="tile-head"><ion-icon name="umbrella"></ion-icon> Rain (last hour)</div>
+      <div class="tile-body">
+        <div><div class="tile-value">${rain}<small>mm</small></div><div class="tile-sub">${rainLabel}</div></div>
+        <svg class="gauge" viewBox="0 0 40 52" aria-hidden="true">
+          <defs><clipPath id="dropClip"><path d="M20 3 C20 3 5 22 5 32 A15 15 0 0 0 35 32 C35 22 20 3 20 3 Z" /></clipPath></defs>
+          <path d="M20 3 C20 3 5 22 5 32 A15 15 0 0 0 35 32 C35 22 20 3 20 3 Z" class="g-track-drop" />
+          <rect x="0" y="${47 - 44 * dropFill}" width="40" height="${44 * dropFill + 5}" clip-path="url(#dropClip)" class="g-fill-drop" />
+        </svg>
+      </div>
+    </div>
+  `;
+}
+
+// A small ring gauge for a percentage (0–100)
+function ring(percent) {
+  return `
+    <svg class="gauge" viewBox="0 0 52 52" aria-hidden="true">
+      <circle cx="26" cy="26" r="20" class="g-track" />
+      <circle cx="26" cy="26" r="20" class="g-fill" pathLength="100"
+              stroke-dasharray="${percent} 100" transform="rotate(-90 26 26)" />
+    </svg>
+  `;
+}
+
+// ---------- Smart insight: one helpful sentence from the next 24 hours ----------
+function buildInsight() {
+  const tz = appState.current.timezone;
+  const next = appState.forecast.list.slice(0, 8);   // 8 x 3 hours = 24 hours
+  const when = (item) => formatLocalDay(item.dt, tz).split(' ')[0] + ' ' + formatLocalHour(item.dt, tz);
+
+  let type = 'calm';
+  let icon = 'leaf-outline';
+  let title;
+  let text;
+  let question;
+
+  const rainy = next.find((item) => (item.pop || 0) >= 0.5);
+  const hottest = next.reduce((a, b) => (b.main.temp > a.main.temp ? b : a));
+  const windiest = next.reduce((a, b) => (b.wind.speed > a.wind.speed ? b : a));
+
+  if (rainy) {
+    type = 'rain'; icon = 'umbrella';
+    title = `Rain likely around ${when(rainy)}`;
+    text = `${Math.round(rainy.pop * 100)}% chance in the forecast. Keep an umbrella close.`;
+    question = 'When is rain most likely in the next 24 hours?';
+  } else if (hottest.main.temp >= 33) {
+    type = 'warn'; icon = 'sunny';
+    title = 'Hot day ahead';
+    text = `Up to ${Math.round(hottest.main.temp)}°C around ${when(hottest)}. Stay hydrated.`;
+    question = 'When is the hottest time in the next 24 hours?';
+  } else if (windiest.wind.speed >= 10) {
+    type = 'warn'; icon = 'flag';
+    title = 'Windy spell coming';
+    text = `Winds up to ${windiest.wind.speed.toFixed(1)} m/s around ${when(windiest)}.`;
+    question = 'How windy will it be in the next 24 hours?';
+  } else {
+    const temps = next.map((item) => item.main.temp);
+    title = 'Calm next 24 hours';
+    text = `Between ${Math.round(Math.min(...temps))}°C and ${Math.round(Math.max(...temps))}°C, with no heavy rain expected.`;
+    question = 'What will the weather be like tomorrow?';
+  }
+
+  return `
+    <div class="insight ${type} fade-in">
+      <div class="insight-icon"><ion-icon name="${icon}"></ion-icon></div>
+      <div class="insight-text"><strong>${title}</strong>${text}</div>
+      <ion-button id="insightBtn" class="insight-btn" size="small" data-question="${question}">
+        <ion-icon slot="start" name="sparkles"></ion-icon>Ask AI
+      </ion-button>
+    </div>
+  `;
+}
+
+// ---------- Next 24 hours: "Now" (current weather) + the next 8 forecasts ----------
+function buildHourly() {
+  const current = appState.current;
+  const tz = current.timezone;
+  const icon = (code) => `https://openweathermap.org/img/wn/${code}@2x.png`;
+
+  let html = `
+    <div class="hour first">
+      <div class="hour-time">Now</div>
+      <img src="${icon(current.weather[0].icon)}" alt="${current.weather[0].description}" />
+      <div class="hour-temp">${Math.round(current.main.temp)}°</div>
+      <div class="hour-rain"></div>
+    </div>
+  `;
+
+  appState.forecast.list.slice(0, 8).forEach((item) => {
+    const rainChance = Math.round((item.pop || 0) * 100);
+    html += `
+      <div class="hour">
+        <div class="hour-time">${formatLocalHour(item.dt, tz)}</div>
+        <img src="${icon(item.weather[0].icon)}" alt="${item.weather[0].description}" />
+        <div class="hour-temp">${Math.round(item.main.temp)}°</div>
+        <div class="hour-rain">${rainChance > 0 ? '💧' + rainChance + '%' : ''}</div>
+      </div>
+    `;
+  });
+  return html;
+}
+
+// ---------- Sun's path: an arc from sunrise to sunset with the sun's position now ----------
+function buildSunArc(data) {
+  const { sunrise, sunset } = data.sys;
+  const now = data.dt;
+  const isDay = now >= sunrise && now <= sunset;
+  const t = Math.min(1, Math.max(0, (now - sunrise) / (sunset - sunrise)));   // 0 = sunrise, 1 = sunset
+  const angle = Math.PI * (1 - t);
+  const x = 150 + 135 * Math.cos(angle);
+  const y = 70 - 60 * Math.sin(angle);
+
+  return `
+    <div class="sun-arc">
+      <svg viewBox="0 0 300 76" aria-label="${isDay ? 'Position of the sun now' : 'The sun has set'}">
+        <line x1="5" y1="70" x2="295" y2="70" stroke="rgba(255,255,255,0.3)" stroke-width="2" />
+        <path d="M15 70 A135 60 0 0 1 285 70" fill="none" stroke="#fcd34d" stroke-width="3" stroke-dasharray="6 6" />
+        ${isDay
+          ? `<circle cx="${x}" cy="${y}" r="13" fill="#fbbf24" opacity="0.3" />
+             <circle cx="${x}" cy="${y}" r="8" fill="#f59e0b" />`
+          : `<text x="150" y="40" text-anchor="middle" font-size="13" fill="rgba(255,255,255,0.75)">The sun has set</text>`}
+      </svg>
+    </div>
+  `;
+}
+
+// ---------- Sky theme for the whole app ----------
+// Weather condition codes: 2xx thunderstorm, 3xx drizzle, 5xx rain,
+// 6xx snow, 7xx mist/haze, 800 clear sky, 80x clouds. Icons ending in "n" = night.
+function setSky(condition) {
+  const id = condition.id;
+  const night = condition.icon.endsWith('n');
+  let sky;
+  if (id >= 200 && id < 300) sky = 'sky-storm';
+  else if (id >= 300 && id < 600) sky = 'sky-rain';
+  else if (id >= 700 && id < 800) sky = 'sky-mist';
+  else if (night) sky = 'sky-night';
+  else if (id === 800) sky = 'sky-clear-day';
+  else sky = 'sky-clouds-day';
+  document.body.className = sky;
+}
+
+// ---------- Skeleton: grey placeholder shapes while loading ----------
+function showSkeleton(show) {
+  let skeleton = document.getElementById('skeleton');
+  if (!show) {
+    if (skeleton) skeleton.remove();
+    result.classList.remove('hidden');
+    return;
+  }
+  if (!skeleton) {
+    skeleton = document.createElement('div');
+    skeleton.id = 'skeleton';
+    skeleton.innerHTML = `
+      <div class="skel-hero">
+        <ion-skeleton-text class="skeleton" animated style="width: 55%; height: 22px;"></ion-skeleton-text>
+        <ion-skeleton-text class="skeleton" animated style="width: 45%; height: 96px; border-radius: 24px;"></ion-skeleton-text>
+        <ion-skeleton-text class="skeleton" animated style="width: 35%; height: 20px;"></ion-skeleton-text>
+      </div>
+      <ion-skeleton-text class="skeleton" animated style="width: 100%; height: 70px; margin-top: 20px; border-radius: 22px;"></ion-skeleton-text>
+      <div class="skel-row">
+        ${'<ion-skeleton-text class="skeleton" animated style="flex: 0 0 74px; height: 120px; border-radius: 20px;"></ion-skeleton-text>'.repeat(5)}
+      </div>
+      <div class="skel-grid">
+        ${'<ion-skeleton-text class="skeleton" animated style="height: 100px; border-radius: 22px;"></ion-skeleton-text>'.repeat(4)}
+      </div>
+    `;
+    result.before(skeleton);
+  }
+  result.classList.add('hidden');
 }
 
 // =========================================================
@@ -423,17 +691,13 @@ function showMessage(type, iconName, text) {
   const icon = iconName
     ? `<ion-icon name="${iconName}"></ion-icon>`
     : '<ion-spinner name="crescent"></ion-spinner>';
-  result.innerHTML = `<div class="message ${type}">${icon}<span>${text}</span></div>`;
+  // Messages go ABOVE the last result, so an error never hides the previous weather
+  statusArea.innerHTML = `<div class="message ${type}">${icon}<span>${escapeHtml(text)}</span></div>`;
 }
 
-// ---------- Pick a card colour based on the weather ----------
-// Weather condition codes: 2xx thunderstorm, 3xx–5xx drizzle/rain, 800 clear sky
-function themeFor(condition) {
-  if (condition.id >= 200 && condition.id < 300) return 'theme-storm';
-  if (condition.id >= 300 && condition.id < 600) return 'theme-rain';
-  if (condition.icon.endsWith('n')) return 'theme-night'; // icon codes ending in "n" = night
-  if (condition.id === 800) return 'theme-clear';
-  return '';
+// Remove the loading/error message
+function clearMessage() {
+  statusArea.innerHTML = '';
 }
 
 // ---------- Show a time in the SEARCHED place's local time ----------
@@ -534,7 +798,13 @@ function startNewChat() {
   aiContext.classList.add('ready');
   aiContext.innerHTML = `<ion-icon name="checkmark-circle-outline"></ion-icon>
     <span>Answering with OpenWeatherMap data for ${place}</span>`;
-  addBubble('note', 'Now using weather data for ' + place);
+  // If the last thing in the chat is already a "Now using…" note, just update it
+  const last = chatLog.lastElementChild;
+  if (last && last.classList.contains('note')) {
+    last.textContent = 'Now using weather data for ' + place;
+  } else {
+    addBubble('note', 'Now using weather data for ' + place);
+  }
 }
 
 async function askAssistant(rawQuestion) {
@@ -741,7 +1011,10 @@ function addBubble(type, text) {
   bubble.className = 'bubble ' + (type === 'error' || type === 'thinking' || type === 'note' ? 'ai ' + type : type);
   bubble.innerHTML = type === 'ai' ? formatAnswer(text) : escapeHtml(text);
   chatLog.appendChild(bubble);
-  setTimeout(() => document.getElementById('mainContent').scrollToBottom(300), 50);
+  // Only scroll down to the new message when the Assistant tab is open
+  if (!document.getElementById('view-ai').classList.contains('hidden')) {
+    setTimeout(() => document.getElementById('mainContent').scrollToBottom(300), 50);
+  }
   return bubble;
 }
 

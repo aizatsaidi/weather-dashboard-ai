@@ -3,31 +3,54 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e3a8a" />
   <title>Weather Dashboard AI</title>
 
-  <!-- Ionic (version 8) -->
-  <script type="module" src="https://cdn.jsdelivr.net/npm/@ionic/core@8/dist/ionic/ionic.esm.js"></script>
-  <script nomodule src="https://cdn.jsdelivr.net/npm/@ionic/core@8/dist/ionic/ionic.js"></script>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@8/css/ionic.bundle.css" />
+  <!-- Ionic 8 (UI components)
+       In the APK: use the copy inside the app (www/lib) so it opens instantly.
+       In VS Code Live Server (port 5500): use the online copy, because Live Server
+       adds its own script to the icon files and Ionic then refuses to show them. -->
+  <script>
+    const ionicFromInternet = location.port === '5500';
+    const ionicJs = ionicFromInternet
+      ? 'https://cdn.jsdelivr.net/npm/@ionic/core@8.8.21/dist/ionic/ionic.esm.js'
+      : 'lib/ionic/ionic.esm.js';
+    const ionicCss = ionicFromInternet
+      ? 'https://cdn.jsdelivr.net/npm/@ionic/core@8.8.21/css/ionic.bundle.css'
+      : 'lib/ionic/ionic.bundle.css';
+    document.write('<link rel="stylesheet" href="' + ionicCss + '" />');
+    document.write('<script type="module" src="' + ionicJs + '"><\/script>');
+  </script>
 
-  <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+  <!-- Chart.js 4.5.1 (stored inside the app) -->
+  <script src="lib/chartjs/chart.umd.min.js"></script>
 
   <link rel="stylesheet" href="css/style.css" />
 </head>
-<body>
+<body class="sky-default">
   <ion-app>
+    <!-- Animated sky behind the whole app (changes with the weather) -->
+    <div class="sky-fx" aria-hidden="true"><span class="sky-glow"></span><span class="sky-particles"></span></div>
+
     <!-- Header: title + search box (stays visible on every tab) -->
     <ion-header class="ion-no-border">
       <ion-toolbar class="app-toolbar">
-        <ion-title>Weather Dashboard AI</ion-title>
+        <div class="brand">
+          <span class="brand-logo"><ion-icon name="partly-sunny"></ion-icon></span>
+          <div>
+            <div class="brand-name">Weather Dashboard AI</div>
+            <div class="brand-sub" id="brandSub">Live weather · 5-day forecast · AI</div>
+          </div>
+        </div>
       </ion-toolbar>
       <ion-toolbar class="search-toolbar">
         <div class="search-row">
-          <ion-input id="cityInput" class="city-input" fill="outline"
-                     placeholder="Search a town or city" aria-label="Town or city"></ion-input>
+          <ion-input id="cityInput" class="city-input" placeholder="Search a town or city"
+                     aria-label="Town or city" enterkeyhint="search" clear-input="true">
+            <ion-icon slot="start" name="search-outline" aria-hidden="true"></ion-icon>
+          </ion-input>
           <ion-button id="searchBtn" class="search-btn" aria-label="Search">
-            <ion-icon slot="icon-only" name="search"></ion-icon>
+            <ion-icon slot="icon-only" name="arrow-forward"></ion-icon>
           </ion-button>
         </div>
       </ion-toolbar>
@@ -37,22 +60,35 @@
 
       <!-- Tab 1: current weather -->
       <section id="view-weather" class="tab-view">
+        <!-- Loading and error messages appear here, above the last result -->
+        <div id="statusArea"></div>
+
         <div id="result">
-          <div class="empty-state">
-            <ion-icon name="partly-sunny-outline"></ion-icon>
-            <h2>Check the weather anywhere</h2>
-            <p>Type a town or city above and tap the search button.</p>
+          <div class="welcome">
+            <div class="welcome-art">
+              <ion-icon name="sunny" class="art-sun"></ion-icon>
+              <ion-icon name="cloud" class="art-cloud"></ion-icon>
+            </div>
+            <h1>What's the sky doing?</h1>
+            <p>Search any town or city for live weather, a 5-day forecast, and an AI assistant that answers your questions.</p>
+            <div id="quickCities" class="quick-cities">
+              <ion-chip class="quick-city" data-city="Jitra"><ion-icon name="location"></ion-icon><ion-label>Jitra</ion-label></ion-chip>
+              <ion-chip class="quick-city" data-city="Kuala Terengganu"><ion-icon name="location"></ion-icon><ion-label>Kuala Terengganu</ion-label></ion-chip>
+              <ion-chip class="quick-city" data-city="Kuala Lumpur"><ion-icon name="location"></ion-icon><ion-label>Kuala Lumpur</ion-label></ion-chip>
+              <ion-chip class="quick-city" data-city="London"><ion-icon name="location"></ion-icon><ion-label>London</ion-label></ion-chip>
+              <ion-chip class="quick-city" data-city="Tokyo"><ion-icon name="location"></ion-icon><ion-label>Tokyo</ion-label></ion-chip>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- Tab 2: 5-day forecast (chart added in Part 3) -->
+      <!-- Tab 2: 5-day forecast -->
       <section id="view-forecast" class="tab-view hidden">
         <div id="forecastArea">
           <div class="empty-state">
-            <ion-icon name="stats-chart-outline"></ion-icon>
+            <ion-icon name="stats-chart"></ion-icon>
             <h2>5-day forecast</h2>
-            <p>Search for a town or city to load the forecast.</p>
+            <p>Search for a town or city to see how the next five days look.</p>
           </div>
         </div>
       </section>
@@ -67,12 +103,18 @@
 
         <!-- Answer area: questions and answers appear here -->
         <div id="chatLog" class="chat-log">
-          <div class="bubble ai">
-            Hi! I'm your weather assistant. Search for a place, then ask me about its
-            current weather or the 5-day forecast.
+          <div class="bubble ai intro">
+            <strong>Hi, I'm your weather assistant.</strong><br />
+            Search for a place, then ask me anything about its current weather or the next five days.
+            Try one of the questions below.
           </div>
         </div>
+      </section>
+    </ion-content>
 
+    <ion-footer class="ion-no-border">
+      <!-- Assistant input (only shown on the Assistant tab) -->
+      <div id="askBar" class="ask-bar hidden">
         <!-- Example questions (tap to ask) -->
         <div class="suggestions">
           <ion-chip class="suggestion">What's the weather like right now?</ion-chip>
@@ -80,31 +122,28 @@
           <ion-chip class="suggestion">When will the temperature be highest tomorrow?</ion-chip>
           <ion-chip class="suggestion">Which periods in the next five days may be rainy?</ion-chip>
         </div>
-
         <!-- Question input + submit button -->
         <div class="ask-row">
-          <ion-textarea id="questionInput" class="question-input" fill="outline" auto-grow="true" rows="1"
+          <ion-textarea id="questionInput" class="question-input" auto-grow="true" rows="1"
                         placeholder="Ask about the weather..." aria-label="Your question"></ion-textarea>
           <ion-button id="askBtn" class="ask-btn" aria-label="Ask">
             <ion-icon slot="icon-only" name="send"></ion-icon>
           </ion-button>
         </div>
-      </section>
-    </ion-content>
+      </div>
 
-    <!-- Bottom tab bar for navigation -->
-    <ion-footer>
+      <!-- Bottom tab bar for navigation -->
       <ion-tab-bar id="tabBar" selected-tab="weather">
         <ion-tab-button tab="weather">
-          <ion-icon name="partly-sunny-outline"></ion-icon>
+          <ion-icon name="partly-sunny"></ion-icon>
           <ion-label>Weather</ion-label>
         </ion-tab-button>
         <ion-tab-button tab="forecast">
-          <ion-icon name="stats-chart-outline"></ion-icon>
+          <ion-icon name="stats-chart"></ion-icon>
           <ion-label>Forecast</ion-label>
         </ion-tab-button>
         <ion-tab-button tab="ai">
-          <ion-icon name="sparkles-outline"></ion-icon>
+          <ion-icon name="sparkles"></ion-icon>
           <ion-label>Assistant</ion-label>
         </ion-tab-button>
       </ion-tab-bar>

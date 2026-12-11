@@ -1,229 +1,390 @@
 /* =========================================================
-   Weather Dashboard AI — custom styles
+   Weather Dashboard AI — styles
+   Design idea: a "living sky". The whole app background changes with
+   the weather and time of day at the searched place, and the content
+   floats on top in frosted-glass cards.
    ========================================================= */
 
+/* ---------- Colours and shared values ---------- */
 :root {
   --ion-font-family: 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
-  --ion-background-color: #f1f5f9;
+  --ion-color-primary: #2563eb;
+  --ion-color-primary-rgb: 37, 99, 235;
+  --ion-color-primary-shade: #1d4ed8;
+  --ion-color-primary-tint: #3b82f6;
 
-  --brand-dark: #1e3a8a;
-  --brand: #2563eb;
-  --brand-light: #38bdf8;
   --text-strong: #0f172a;
   --text-muted: #64748b;
-  --card-radius: 20px;
-  --card-shadow: 0 6px 20px rgba(15, 23, 42, 0.07);
+  --brand: #2563eb;
+  --brand-dark: #1e3a8a;
+  --sun: #fbbf24;
+
+  --glass: rgba(255, 255, 255, 0.9);
+  --glass-soft: rgba(255, 255, 255, 0.18);
+  --glass-border: rgba(255, 255, 255, 0.35);
+  --card-radius: 22px;
+  --card-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+
+  /* Sky colours (changed by the sky-* classes below) */
+  --sky-top: #1e3a8a;
+  --sky-mid: #2563eb;
+  --sky-bottom: #60a5fa;
 }
 
-/* ---------- Main summary card ---------- */
-.hero-card {
-  margin-top: 16px;
-  border-radius: 24px;
-  padding: 20px;
-  color: #ffffff;
-  background: linear-gradient(145deg, var(--brand-dark) 0%, var(--brand) 55%, var(--brand-light) 100%);
-  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.35);
-}
-/* Background changes with the weather (class added by JavaScript) */
-.hero-card.theme-clear { background: linear-gradient(145deg, #c2410c 0%, #f59e0b 55%, #fcd34d 100%); }
-.hero-card.theme-rain  { background: linear-gradient(145deg, #1e293b 0%, #334155 55%, #64748b 100%); }
-.hero-card.theme-storm { background: linear-gradient(145deg, #1e1b4b 0%, #4c1d95 55%, #7c3aed 100%); }
-.hero-card.theme-night { background: linear-gradient(145deg, #020617 0%, #1e1b4b 55%, #312e81 100%); }
+/* ---------- Sky themes (class on <body>, set by JavaScript) ---------- */
+body.sky-default    { --sky-top: #172554; --sky-mid: #1e40af; --sky-bottom: #3b82f6; }
+body.sky-clear-day  { --sky-top: #0c4a6e; --sky-mid: #0369a1; --sky-bottom: #0ea5e9; }
+body.sky-clouds-day { --sky-top: #1e293b; --sky-mid: #334155; --sky-bottom: #64748b; }
+body.sky-rain       { --sky-top: #0f172a; --sky-mid: #1e3a5f; --sky-bottom: #334e68; }
+body.sky-storm      { --sky-top: #0b0820; --sky-mid: #2e1065; --sky-bottom: #4c1d95; }
+body.sky-mist       { --sky-top: #334155; --sky-mid: #475569; --sky-bottom: #64748b; }
+body.sky-night      { --sky-top: #020617; --sky-mid: #0f172a; --sky-bottom: #1e1b4b; }
 
-.hero-top { display: flex; justify-content: space-between; align-items: flex-start; }
-.hero-place { display: flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 700; }
-.hero-local { font-size: 13px; opacity: 0.85; margin-top: 4px; }
-.hero-icon { width: 90px; height: 90px; margin: -16px -12px -10px 0; }
+.hidden { display: none !important; }
 
-.hero-temp { font-size: 72px; font-weight: 800; line-height: 1; letter-spacing: -3px; margin-top: 4px; }
-.hero-unit { font-size: 28px; font-weight: 600; letter-spacing: 0; vertical-align: top; margin-left: 4px; }
-.hero-desc { font-size: 18px; font-weight: 600; text-transform: capitalize; margin-top: 6px; }
+/* The sky itself sits behind everything */
+ion-app {
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 50%, var(--sky-bottom) 100%);
+  transition: background 0.8s ease;
+}
+ion-content { --background: transparent; }
 
-.hero-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.25);
-  font-size: 14px;
-}
-.hero-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.sky-fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 
-/* ---------- Section titles ---------- */
-.section-title {
-  margin: 24px 4px 10px;
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-  color: var(--text-muted);
+/* Soft sun glow (clear day) */
+.sky-glow {
+  position: absolute; top: -120px; right: -100px;
+  width: 340px; height: 340px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(253, 224, 71, 0.55) 0%, rgba(253, 224, 71, 0) 70%);
+  opacity: 0; transition: opacity 1s ease;
+}
+body.sky-clear-day .sky-glow,
+body.sky-default .sky-glow { opacity: 1; animation: glow-pulse 6s ease-in-out infinite; }
+
+/* Rain streaks, storm streaks, or stars */
+.sky-particles { position: absolute; inset: -50% 0 0 0; opacity: 0; transition: opacity 1s ease; }
+body.sky-rain .sky-particles,
+body.sky-storm .sky-particles {
+  opacity: 0.35;
+  background-image: repeating-linear-gradient(105deg, transparent 0 14px, rgba(255, 255, 255, 0.5) 14px 15px, transparent 15px 34px);
+  background-size: 120px 120px;
+  animation: rain-fall 0.9s linear infinite;
+}
+body.sky-storm .sky-glow { opacity: 1; background: radial-gradient(circle, rgba(196, 181, 253, 0.5) 0%, transparent 70%); animation: lightning 7s infinite; }
+body.sky-night .sky-particles {
+  opacity: 0.8;
+  background-image:
+    radial-gradient(1.5px 1.5px at 20px 30px, #fff, transparent),
+    radial-gradient(1px 1px at 90px 80px, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 150px 20px, #fff, transparent),
+    radial-gradient(1px 1px at 60px 140px, #fff, transparent),
+    radial-gradient(1px 1px at 180px 120px, #fff, transparent);
+  background-size: 200px 160px;
+  animation: twinkle 4s ease-in-out infinite;
 }
 
-/* ---------- Value tiles (2 per row) ---------- */
-.tile-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.tile {
-  background: #ffffff;
-  border-radius: var(--card-radius);
-  padding: 14px;
-  box-shadow: var(--card-shadow);
-}
-.tile-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
-.tile-head ion-icon { font-size: 18px; color: var(--brand); }
-.tile-value { font-size: 28px; font-weight: 800; color: var(--text-strong); margin-top: 8px; }
-.tile-value small { font-size: 14px; font-weight: 600; color: var(--text-muted); margin-left: 3px; }
-.tile-sub { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
-.tile-bar { height: 6px; border-radius: 3px; background: #e2e8f0; margin-top: 10px; overflow: hidden; }
-.tile-bar span { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--brand-light), var(--brand)); }
+@keyframes glow-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@keyframes rain-fall { from { transform: translateY(0); } to { transform: translateY(120px); } }
+@keyframes twinkle { 0%, 100% { opacity: 0.8; } 50% { opacity: 0.45; } }
+@keyframes lightning { 0%, 92%, 100% { opacity: 0.2; } 93% { opacity: 1; } 94% { opacity: 0.3; } 95% { opacity: 0.9; } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
-/* ---------- Sunrise / sunset ---------- */
-.sun-card {
-  display: flex;
-  align-items: center;
-  background: #ffffff;
-  border-radius: var(--card-radius);
-  padding: 16px;
-  box-shadow: var(--card-shadow);
+/* Things that appear after a search slide up gently, one after another */
+.fade-in { animation: fade-up 0.5s ease both; }
+.fade-in:nth-child(2) { animation-delay: 0.06s; }
+.fade-in:nth-child(3) { animation-delay: 0.12s; }
+.fade-in:nth-child(4) { animation-delay: 0.18s; }
+.fade-in:nth-child(5) { animation-delay: 0.24s; }
+.fade-in:nth-child(6) { animation-delay: 0.30s; }
+.fade-in:nth-child(7) { animation-delay: 0.36s; }
+.fade-in:nth-child(8) { animation-delay: 0.42s; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-.sun-item { flex: 1; display: flex; align-items: center; gap: 12px; }
-.sun-item ion-icon { font-size: 28px; padding: 8px; border-radius: 14px; }
-.sunrise-icon { color: #f59e0b; background: #fef3c7; }
-.sunset-icon { color: #6366f1; background: #e0e7ff; }
-.sun-label { font-size: 13px; color: var(--text-muted); font-weight: 600; }
-.sun-time { font-size: 18px; font-weight: 800; color: var(--text-strong); }
-.sun-divider { width: 1px; align-self: stretch; background: #e2e8f0; margin: 0 12px; }
+
+/* ---------- Header ---------- */
+.app-toolbar,
+.search-toolbar {
+  --background: transparent;
+  --border-width: 0;
+  --color: #ffffff;
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 6px 16px 2px; }
+.brand-logo {
+  width: 40px; height: 40px; border-radius: 13px;
+  display: grid; place-items: center;
+  background: linear-gradient(140deg, #fde68a, #f59e0b);
+  box-shadow: 0 6px 16px rgba(245, 158, 11, 0.4);
+}
+.brand-logo ion-icon { font-size: 24px; color: #7c2d12; }
+.brand-name { font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: #ffffff; }
+.brand-sub { font-size: 12px; color: rgba(255, 255, 255, 0.75); margin-top: 1px; }
+
+.search-toolbar { padding: 6px 14px 10px; }
+.search-row { display: flex; gap: 8px; align-items: center; }
+.city-input {
+  flex: 1;
+  --background: rgba(255, 255, 255, 0.95);
+  --color: var(--text-strong);
+  --placeholder-color: var(--text-muted);
+  --border-radius: 16px;
+  --padding-start: 12px;
+  --highlight-height: 0;
+  min-height: 50px;
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgba(2, 6, 23, 0.2);
+}
+.city-input ion-icon { color: var(--text-muted); margin-right: 6px; font-size: 20px; }
+.search-btn {
+  --background: var(--sun);
+  --background-activated: #f59e0b;
+  --color: #78350f;
+  --border-radius: 16px;
+  --box-shadow: 0 6px 18px rgba(251, 191, 36, 0.45);
+  width: 54px; height: 50px; margin: 0;
+}
+
+/* ---------- Welcome screen ---------- */
+.welcome { text-align: center; color: #ffffff; padding: 28px 8px 16px; }
+.welcome-art { position: relative; width: 150px; height: 120px; margin: 0 auto 10px; }
+.art-sun {
+  position: absolute; top: 0; right: 14px; font-size: 84px; color: var(--sun);
+  filter: drop-shadow(0 0 24px rgba(251, 191, 36, 0.7));
+  animation: float 5s ease-in-out infinite;
+}
+.art-cloud {
+  position: absolute; bottom: 0; left: 6px; font-size: 96px; color: #ffffff;
+  filter: drop-shadow(0 10px 18px rgba(2, 6, 23, 0.25));
+  animation: float 5s ease-in-out infinite 1s;
+}
+.welcome h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.6px; margin: 4px 0 8px; }
+.welcome p { margin: 0 auto 22px; max-width: 320px; line-height: 1.55; color: rgba(255, 255, 255, 0.85); }
+
+.quick-cities { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.quick-city {
+  --background: var(--glass-soft);
+  --color: #ffffff;
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(10px);
+  min-height: 42px; font-weight: 600; margin: 0;
+}
+.quick-city ion-icon { color: var(--sun); }
+.quick-city.last-city { --background: rgba(251, 191, 36, 0.25); border-color: rgba(251, 191, 36, 0.6); }
+
+/* ---------- Empty states (Forecast tab before a search) ---------- */
+.empty-state { text-align: center; padding: 56px 16px 24px; color: rgba(255, 255, 255, 0.85); }
+.empty-state > ion-icon {
+  font-size: 40px; color: #ffffff; padding: 22px; border-radius: 50%;
+  background: var(--glass-soft); border: 1px solid var(--glass-border);
+}
+.empty-state h2 { color: #ffffff; font-size: 21px; font-weight: 800; margin: 16px 0 6px; }
+.empty-state p { margin: 0; line-height: 1.5; }
 
 /* ---------- Messages (loading / errors) ---------- */
 .message {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 16px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  font-size: 15px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 16px; margin-bottom: 14px;
+  border-radius: 16px; font-size: 15px;
+  box-shadow: var(--card-shadow);
 }
-.message.loading { background: #dbeafe; color: var(--brand-dark); }
+.message.loading { background: var(--glass); color: var(--brand-dark); }
 .message.error   { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
 .message ion-icon { font-size: 22px; flex-shrink: 0; }
+.dimmed { opacity: 0.45; pointer-events: none; transition: opacity 0.2s; }
 
-.footnote { text-align: center; font-size: 12px; color: var(--text-muted); margin: 18px 0 8px; }
-
-/* =========================================================
-   Step 6: header search, tabs, empty states
-   ========================================================= */
-.hidden { display: none !important; }
-
-.app-toolbar,
-.search-toolbar {
-  --background: linear-gradient(135deg, var(--brand-dark), var(--brand));
-  --color: #ffffff;
-  --border-width: 0;
+/* ---------- Hero: big current weather, straight on the sky ---------- */
+.hero { text-align: center; color: #ffffff; padding: 6px 0 4px; }
+.hero-place { display: inline-flex; align-items: center; gap: 6px; font-size: 20px; font-weight: 700; }
+.hero-place ion-icon { color: var(--sun); }
+.hero-local { font-size: 13px; color: rgba(255, 255, 255, 0.75); margin-top: 4px; }
+.hero-main { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 6px; }
+.hero-icon {
+  width: 118px; height: 118px; margin: -10px -14px -10px -18px;
+  filter: drop-shadow(0 10px 18px rgba(2, 6, 23, 0.35));
+  animation: float 4s ease-in-out infinite;
 }
-.app-toolbar ion-title { font-weight: 700; }
+.hero-temp { font-size: 96px; font-weight: 200; line-height: 1; letter-spacing: -5px; text-shadow: 0 6px 24px rgba(2, 6, 23, 0.3); }
+.hero-unit { font-size: 34px; font-weight: 400; letter-spacing: 0; vertical-align: top; margin-left: 6px; }
+.hero-desc { font-size: 20px; font-weight: 600; text-transform: capitalize; margin-top: 4px; }
+.hero-meta {
+  display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px;
+  margin-top: 12px; padding: 8px 16px; border-radius: 999px;
+  background: var(--glass-soft); border: 1px solid var(--glass-border);
+  font-size: 14px; backdrop-filter: blur(10px);
+}
+.hero-meta span { display: inline-flex; align-items: center; gap: 4px; }
 
-.search-toolbar { padding: 0 12px 12px; }
-.search-row { display: flex; gap: 8px; align-items: center; }
+/* ---------- Smart insight card (colour matches the message) ---------- */
+.insight {
+  display: flex; align-items: center; gap: 12px;
+  margin-top: 18px; padding: 14px 14px 14px 16px;
+  border-radius: var(--card-radius); color: #ffffff;
+  background: linear-gradient(135deg, #0d9488, #0891b2);
+  box-shadow: 0 12px 26px rgba(8, 145, 178, 0.35);
+  position: relative; overflow: hidden;
+}
+.insight.rain { background: linear-gradient(135deg, #1d4ed8, #0ea5e9); box-shadow: 0 12px 26px rgba(29, 78, 216, 0.4); }
+.insight.warn { background: linear-gradient(135deg, #c2410c, #f59e0b); box-shadow: 0 12px 26px rgba(194, 65, 12, 0.35); }
+.insight::after {
+  content: ''; position: absolute; right: -30px; bottom: -50px;
+  width: 140px; height: 140px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12); pointer-events: none;
+}
+.insight-icon {
+  flex-shrink: 0; width: 44px; height: 44px; border-radius: 14px;
+  display: grid; place-items: center; font-size: 24px;
+  background: rgba(255, 255, 255, 0.22); color: #ffffff;
+}
+.insight-text { flex: 1; font-size: 14px; line-height: 1.45; color: rgba(255, 255, 255, 0.92); position: relative; z-index: 1; }
+.insight-text strong { display: block; font-size: 16px; color: #ffffff; }
+.insight-btn {
+  --background: #ffffff; --color: var(--brand-dark); --background-activated: #e0e7ff;
+  --border-radius: 12px; --padding-start: 10px; --padding-end: 12px; --box-shadow: none;
+  height: 36px; margin: 0; font-weight: 800; text-transform: none; font-size: 13px;
+  position: relative; z-index: 1;
+}
 
-.city-input {
-  flex: 1;
-  --background: #ffffff;
-  --color: var(--text-strong);
-  --placeholder-color: var(--text-muted);
-  --border-radius: 14px;
-  --border-color: transparent;
-  --padding-start: 14px;
-  min-height: 48px;
+/* ---------- Section titles ---------- */
+.section-title {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 22px 4px 10px;
+  font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.9px;
+  color: rgba(255, 255, 255, 0.85);
 }
-.search-btn {
-  --background: #fde68a;
-  --background-activated: #fcd34d;
-  --color: var(--brand-dark);
-  --border-radius: 14px;
-  --box-shadow: none;
-  width: 52px;
-  height: 48px;
-  margin: 0;
-}
+.section-title small { text-transform: none; letter-spacing: 0; font-weight: 600; opacity: 0.8; }
 
-.empty-state {
-  text-align: center;
-  padding: 48px 16px 24px;
-  color: var(--text-muted);
+/* ---------- Next 24 hours strip ---------- */
+.hourly {
+  display: flex; gap: 10px; overflow-x: auto;
+  padding: 4px 16px 10px; margin: 0 -16px;
+  scroll-snap-type: x mandatory; scroll-padding-left: 16px;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
 }
-.empty-state ion-icon {
-  font-size: 44px;
-  color: var(--brand);
-  background: #dbeafe;
-  padding: 20px;
-  border-radius: 50%;
+.hourly::-webkit-scrollbar { display: none; }
+.hour {
+  flex: 0 0 74px; scroll-snap-align: start;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 12px 6px; border-radius: 20px;
+  background: var(--glass-soft); border: 1px solid var(--glass-border);
+  color: #ffffff; backdrop-filter: blur(10px);
 }
-.empty-state h2 { color: var(--text-strong); font-size: 20px; font-weight: 700; margin: 16px 0 6px; }
-.empty-state p { margin: 0; line-height: 1.5; }
+.hour.first { background: rgba(255, 255, 255, 0.92); color: var(--text-strong); }
+.hour-time { font-size: 12px; font-weight: 600; opacity: 0.9; }
+.hour img { width: 44px; height: 44px; margin: -2px 0; }
+.hour-temp { font-size: 18px; font-weight: 800; }
+.hour-rain { font-size: 11px; font-weight: 700; color: #7dd3fc; min-height: 14px; }
+.hour.first .hour-rain { color: #0369a1; }
 
-ion-tab-bar {
-  --background: #ffffff;
-  --color: var(--text-muted);
-  --color-selected: var(--brand);
-  height: 60px;
+/* ---------- Value tiles: glass on the sky, each with a small visual ---------- */
+.tile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tile {
+  --accent: #7dd3fc;
+  position: relative; overflow: hidden;
+  padding: 14px; border-radius: var(--card-radius);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.2), rgba(2, 6, 23, 0.28));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.25);
+  backdrop-filter: blur(14px);
+  color: #ffffff;
 }
-ion-tab-button { font-weight: 600; }
+/* Coloured glow in the corner of each tile */
+.tile::before {
+  content: ''; position: absolute; top: -40px; right: -40px;
+  width: 110px; height: 110px; border-radius: 50%;
+  background: radial-gradient(circle, var(--accent) 0%, transparent 70%);
+  opacity: 0.35; pointer-events: none;
+}
+.t-humidity   { --accent: #22d3ee; }
+.t-wind       { --accent: #5eead4; }
+.t-pressure   { --accent: #c4b5fd; }
+.t-clouds     { --accent: #cbd5e1; }
+.t-visibility { --accent: #fcd34d; }
+.t-rain       { --accent: #60a5fa; }
 
-/* =========================================================
-   Step 7: forecast charts and day list
-   ========================================================= */
-.forecast-header { margin: 4px 4px 14px; }
-.forecast-header h2 {
-  display: flex; align-items: center; gap: 6px;
-  margin: 0; font-size: 20px; font-weight: 800; color: var(--text-strong);
+.tile-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: rgba(255, 255, 255, 0.8); }
+.tile-head ion-icon { font-size: 16px; color: var(--accent); }
+.tile-body { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tile-value { font-size: 30px; font-weight: 800; margin-top: 8px; letter-spacing: -0.5px; }
+.tile-value small { font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.75); margin-left: 3px; letter-spacing: 0; }
+.tile-sub { font-size: 13px; font-weight: 600; color: var(--accent); margin-top: 2px; }
+.tile-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.2); margin-top: 10px; overflow: hidden; }
+.tile-bar span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+
+/* The small visuals (SVG) */
+.gauge { width: 52px; height: 52px; flex-shrink: 0; margin-top: 6px; overflow: visible; }
+.g-track { fill: none; stroke: rgba(255, 255, 255, 0.2); stroke-width: 6; }
+.g-fill { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; }
+.g-n { fill: rgba(255, 255, 255, 0.7); font-size: 8px; font-weight: 700; text-anchor: middle; }
+.g-arrow { fill: var(--accent); }
+.g-track-arc { fill: none; stroke: rgba(255, 255, 255, 0.2); stroke-width: 6; stroke-linecap: round; }
+.g-fill-arc { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; }
+.g-needle { stroke: #ffffff; stroke-width: 2.5; stroke-linecap: round; }
+.g-hub { fill: #ffffff; }
+.g-track-drop { fill: rgba(255, 255, 255, 0.15); stroke: rgba(255, 255, 255, 0.45); stroke-width: 1.5; }
+.g-fill-drop { fill: var(--accent); }
+.t-pressure .gauge { height: 40px; }
+
+/* ---------- Sunrise / sunset with the sun's path ---------- */
+.sun-card {
+  padding: 16px; border-radius: var(--card-radius);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.2), rgba(2, 6, 23, 0.28));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.25);
+  backdrop-filter: blur(14px); color: #ffffff;
 }
-.forecast-header h2 ion-icon { color: var(--brand); }
-.forecast-header p { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.4; }
+.sun-arc { height: 74px; margin: 0 6px 12px; }
+.sun-arc svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.sun-row { display: flex; align-items: center; }
+.sun-item { flex: 1; display: flex; align-items: center; gap: 12px; }
+.sun-item ion-icon { font-size: 26px; padding: 8px; border-radius: 14px; }
+.sunrise-icon { color: #fbbf24; background: rgba(251, 191, 36, 0.18); }
+.sunset-icon { color: #c4b5fd; background: rgba(196, 181, 253, 0.18); }
+.sun-label { font-size: 13px; color: rgba(255, 255, 255, 0.75); font-weight: 600; }
+.sun-time { font-size: 18px; font-weight: 800; color: #ffffff; }
+.sun-divider { width: 1px; align-self: stretch; background: rgba(255, 255, 255, 0.25); margin: 0 12px; }
+
+.footnote { text-align: center; font-size: 12px; color: rgba(255, 255, 255, 0.7); margin: 18px 0 8px; line-height: 1.5; }
+
+/* ---------- Skeleton (grey placeholders while loading) ---------- */
+.skeleton { --background: rgba(255, 255, 255, 0.16); --background-rgb: 255, 255, 255; border-radius: 12px; margin: 0; }
+.skel-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 10px 0 6px; }
+.skel-row { display: flex; gap: 10px; overflow: hidden; margin-top: 24px; }
+.skel-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 24px; }
+
+/* ---------- Forecast tab ---------- */
+.forecast-header { margin: 4px 4px 14px; color: #ffffff; }
+.forecast-header h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 22px; font-weight: 800; }
+.forecast-header h2 ion-icon { color: var(--sun); }
+.forecast-header p { margin: 4px 0 0; font-size: 13px; color: rgba(255, 255, 255, 0.75); line-height: 1.4; }
+
+#daySelector {
+  margin-bottom: 12px; border-radius: 14px;
+  --background: var(--glass-soft); border: 1px solid var(--glass-border);
+}
+#daySelector ion-segment-button {
+  --color: rgba(255, 255, 255, 0.85);
+  --color-checked: var(--brand-dark);
+  --indicator-color: #ffffff;
+  min-width: 72px; font-weight: 700; text-transform: none;
+}
 
 .chart-card {
-  background: #ffffff;
-  border-radius: var(--card-radius);
-  box-shadow: var(--card-shadow);
-  padding: 14px 0 8px;
-  margin-bottom: 12px;
+  background: var(--glass); border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow); padding: 14px 0 8px; margin-bottom: 12px;
+  backdrop-filter: blur(12px);
 }
-.chart-title {
-  display: flex; align-items: center; gap: 6px;
-  padding: 0 14px 6px;
-  font-size: 14px; font-weight: 700; color: var(--text-strong);
-}
+.chart-title { display: flex; align-items: center; gap: 6px; padding: 0 14px 6px; font-size: 14px; font-weight: 700; color: var(--text-strong); }
 .chart-title ion-icon { color: var(--brand); font-size: 18px; }
-
-/* Day selector above the charts */
-#daySelector { margin-bottom: 12px; --background: #e2e8f0; border-radius: 12px; }
-#daySelector ion-segment-button { --indicator-color: #ffffff; --color-checked: var(--brand-dark); min-width: 72px; font-weight: 600; text-transform: none; }
-
 .chart-box { height: 230px; position: relative; padding: 0 10px; }
 .chart-box.short { height: 160px; }
+.scroll-hint { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.75); margin: 4px 0 0; }
 
-.scroll-hint {
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  font-size: 12px; color: var(--text-muted); margin: 4px 0 0;
-}
-
-.day-list {
-  background: #ffffff;
-  border-radius: var(--card-radius);
-  box-shadow: var(--card-shadow);
-  overflow: hidden;
-}
+.day-list { background: var(--glass); border-radius: var(--card-radius); box-shadow: var(--card-shadow); overflow: hidden; backdrop-filter: blur(12px); }
 .day-row {
-  display: grid;
-  grid-template-columns: 86px 40px 1fr auto auto;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  border-bottom: 1px solid #f1f5f9;
-  font-size: 14px;
+  display: grid; grid-template-columns: 82px 40px 1fr auto auto;
+  align-items: center; gap: 6px; padding: 8px 14px;
+  border-bottom: 1px solid #f1f5f9; font-size: 14px;
 }
 .day-row:last-child { border-bottom: none; }
 .day-name { font-weight: 700; color: var(--text-strong); }
@@ -233,85 +394,88 @@ ion-tab-button { font-weight: 600; }
 .day-temp { color: var(--text-muted); white-space: nowrap; }
 .day-temp strong { color: var(--text-strong); }
 
-/* =========================================================
-   Part 4: AI assistant
-   ========================================================= */
+/* ---------- Assistant tab ---------- */
 .ai-context {
   display: flex; align-items: center; gap: 8px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: #fef3c7;
-  color: #92400e;
-  font-size: 13px;
-  font-weight: 600;
+  padding: 10px 14px; border-radius: 14px;
+  background: rgba(254, 243, 199, 0.95); color: #92400e;
+  font-size: 13px; font-weight: 600; box-shadow: var(--card-shadow);
 }
-.ai-context.ready { background: #dcfce7; color: #166534; }
+.ai-context.ready { background: rgba(220, 252, 231, 0.95); color: #166534; }
 .ai-context ion-icon { font-size: 20px; flex-shrink: 0; }
 
-.chat-log { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
+.chat-log { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 8px; }
 .bubble {
-  max-width: 88%;
-  padding: 12px 14px;
-  border-radius: 18px;
-  font-size: 15px;
-  line-height: 1.5;
-  box-shadow: var(--card-shadow);
+  max-width: 86%; padding: 12px 14px; border-radius: 20px;
+  font-size: 15px; line-height: 1.5; box-shadow: var(--card-shadow);
+  animation: fade-up 0.3s ease both;
 }
-.bubble.user {
-  align-self: flex-end;
-  background: var(--brand);
-  color: #ffffff;
-  border-bottom-right-radius: 6px;
-}
-.bubble.ai {
-  align-self: flex-start;
-  background: #ffffff;
-  color: var(--text-strong);
-  border-bottom-left-radius: 6px;
-}
+.bubble.user { align-self: flex-end; background: linear-gradient(135deg, #3b82f6, #2563eb); color: #ffffff; border-bottom-right-radius: 6px; }
+.bubble.ai { align-self: flex-start; background: var(--glass); color: var(--text-strong); border-bottom-left-radius: 6px; }
 .bubble.ai ul { margin: 6px 0; padding-left: 20px; }
-.bubble.error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; box-shadow: none; }
-.bubble.note {
-  align-self: center;
-  background: #e0e7ff;
-  color: #3730a3;
-  font-size: 13px;
-  font-weight: 600;
-  box-shadow: none;
-}
+.bubble.error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.bubble.note { align-self: center; background: rgba(224, 231, 255, 0.95); color: #3730a3; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 6px 14px; }
 .bubble.thinking { display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
 
-.suggestions { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 8px; }
-.suggestion {
-  --background: #ffffff;
-  --color: var(--brand-dark);
-  border: 1px solid #bfdbfe;
-  font-size: 13px;
-  height: auto;
-  min-height: 36px;
-  white-space: normal;
+/* Bottom bar on the Assistant tab: example questions + question box (glass) */
+.ask-bar { padding: 4px 12px 8px; }
+.suggestions {
+  display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px;
+  scrollbar-width: none;
 }
-
-/* Question box stays at the bottom of the screen while scrolling */
+.suggestions::-webkit-scrollbar { display: none; }
+.suggestion {
+  flex: 0 0 auto; margin: 0;
+  --background: rgba(255, 255, 255, 0.16); --color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(12px);
+  font-size: 13px; font-weight: 600;
+}
 .ask-row {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  gap: 8px;
-  align-items: flex-end;
-  padding: 10px 0 4px;
-  background: var(--ion-background-color);
+  display: flex; gap: 8px; align-items: flex-end;
+  padding: 6px; border-radius: 22px;
+  background: rgba(2, 6, 23, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(16px);
 }
 .question-input {
   flex: 1;
-  --background: #ffffff;
-  --border-radius: 16px;
-  --padding-start: 14px;
-  min-height: 48px;
+  --background: rgba(255, 255, 255, 0.95); --color: var(--text-strong);
+  --border-radius: 16px; --padding-start: 14px; --padding-end: 14px;
+  --highlight-height: 0;
+  border-radius: 16px; min-height: 44px;
 }
-.ask-btn {
-  --border-radius: 16px;
-  width: 52px;
-  height: 48px;
-  margin: 0;
+.ask-btn { --border-radius: 16px; width: 48px; height: 44px; margin: 0; }
+
+/* ---------- Bottom tab bar: floating glass pill over the sky ---------- */
+ion-footer { background: transparent; }
+ion-tab-bar {
+  --background: rgba(2, 6, 23, 0.38);
+  --color: rgba(255, 255, 255, 0.7);
+  --color-selected: #ffffff;
+  margin: 0 14px calc(10px + var(--ion-safe-area-bottom, 0px));
+  padding: 6px;
+  height: 64px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.35);
+  backdrop-filter: blur(18px);
+}
+ion-tab-button {
+  --background: transparent;
+  --background-focused: transparent;
+  --ripple-color: transparent;
+  font-weight: 700; border-radius: 18px;
+  transition: background 0.25s ease;
+}
+/* Glowing pill behind the selected tab */
+ion-tab-button.tab-selected {
+  background: linear-gradient(140deg, rgba(251, 191, 36, 0.35), rgba(255, 255, 255, 0.14));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+ion-tab-button.tab-selected ion-icon { color: var(--sun); }
+
+/* Larger screens: 3 tiles per row */
+@media (min-width: 560px) {
+  .tile-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
