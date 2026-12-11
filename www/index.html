@@ -3,32 +3,205 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e40af" />
   <title>Weather Dashboard AI</title>
 
-  <!-- Ionic -->
-  <script type="module" src="https://cdn.jsdelivr.net/npm/@ionic/core/dist/ionic/ionic.esm.js"></script>
-  <script nomodule src="https://cdn.jsdelivr.net/npm/@ionic/core/dist/ionic/ionic.js"></script>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core/css/ionic.bundle.css" />
+  <!-- Ionic Framework (UI components) -->
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@ionic/core@8/dist/ionic/ionic.esm.js"></script>
+  <script nomodule src="https://cdn.jsdelivr.net/npm/@ionic/core@8/dist/ionic/ionic.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@8/css/ionic.bundle.css" />
 
-  <!-- Chart.js -->
+  <!-- Chart.js (third-party charting library, version used in the course) -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
 
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <ion-app>
-    <ion-header>
-      <ion-toolbar color="primary">
-        <ion-title>Weather Dashboard AI</ion-title>
+    <!-- ===== HEADER: app title + search (visible on every tab) ===== -->
+    <ion-header class="ion-no-border">
+      <ion-toolbar class="app-toolbar">
+        <ion-title>
+          <div class="app-title">
+            <ion-icon name="partly-sunny"></ion-icon>
+            <span>Weather Dashboard AI</span>
+          </div>
+        </ion-title>
+      </ion-toolbar>
+
+      <ion-toolbar class="search-toolbar">
+        <div class="search-row">
+          <ion-input
+            id="cityInput"
+            class="city-input"
+            fill="outline"
+            placeholder="Search a town or city"
+            enterkeyhint="search"
+            autocapitalize="words"
+            clear-input="true"
+            aria-label="Town or city name">
+            <ion-icon slot="start" name="location-outline" aria-hidden="true"></ion-icon>
+          </ion-input>
+          <ion-button id="searchBtn" class="search-btn" aria-label="Search">
+            <ion-icon slot="icon-only" name="search"></ion-icon>
+          </ion-button>
+        </div>
       </ion-toolbar>
     </ion-header>
 
-    <ion-content class="ion-padding">
-      <!-- 1. Search, 2. Current weather, 3. Forecast, 4. AI assistant: built in the next steps -->
-      <p>Project setup complete. Features coming next.</p>
+    <ion-content id="mainContent" class="ion-padding">
+
+      <!-- ===== TAB 1: CURRENT WEATHER ===== -->
+      <section id="view-weather" class="tab-view">
+
+        <!-- Shown before the first successful search -->
+        <div id="welcomeState" class="empty-state">
+          <div class="empty-icon"><ion-icon name="cloudy-night-outline"></ion-icon></div>
+          <h2>Check the weather anywhere</h2>
+          <p>Type a town or city above and tap search, or try one of these:</p>
+          <div class="quick-chips">
+            <ion-chip class="quick-city" data-city="Jitra"><ion-icon name="location"></ion-icon><ion-label>Jitra</ion-label></ion-chip>
+            <ion-chip class="quick-city" data-city="Kuala Terengganu"><ion-icon name="location"></ion-icon><ion-label>Kuala Terengganu</ion-label></ion-chip>
+            <ion-chip class="quick-city" data-city="Kuala Lumpur"><ion-icon name="location"></ion-icon><ion-label>Kuala Lumpur</ion-label></ion-chip>
+            <ion-chip class="quick-city" data-city="London"><ion-icon name="location"></ion-icon><ion-label>London</ion-label></ion-chip>
+          </div>
+        </div>
+
+        <!-- Error message (location not found, network problem, etc.) -->
+        <ion-card id="errorCard" class="error-card hidden">
+          <ion-card-content>
+            <ion-icon name="alert-circle" class="error-icon"></ion-icon>
+            <div>
+              <strong id="errorTitle">Something went wrong</strong>
+              <p id="errorText"></p>
+            </div>
+          </ion-card-content>
+        </ion-card>
+
+        <!-- Filled in by JavaScript after a successful search -->
+        <div id="weatherResult" class="hidden">
+
+          <!-- Main summary card -->
+          <div class="hero-card" id="heroCard">
+            <div class="hero-top">
+              <div>
+                <div class="hero-place">
+                  <ion-icon name="location"></ion-icon>
+                  <span id="placeName">—</span>
+                </div>
+                <div class="hero-local" id="localTime">—</div>
+              </div>
+              <img id="weatherIcon" class="hero-icon" alt="" />
+            </div>
+
+            <div class="hero-temp">
+              <span id="tempNow">--</span><span class="hero-unit">°C</span>
+            </div>
+            <div class="hero-desc" id="weatherDesc">—</div>
+
+            <div class="hero-meta">
+              <span><ion-icon name="thermometer-outline"></ion-icon> Feels like <strong id="feelsLike">--</strong></span>
+              <span><ion-icon name="swap-vertical-outline"></ion-icon> <strong id="tempMax">--</strong> / <strong id="tempMin">--</strong></span>
+            </div>
+          </div>
+
+          <!-- Detail tiles -->
+          <h3 class="section-title">Current conditions</h3>
+          <div class="tile-grid">
+            <div class="tile">
+              <div class="tile-head"><ion-icon name="water-outline"></ion-icon> Humidity</div>
+              <div class="tile-value"><span id="humidity">--</span><small>%</small></div>
+              <div class="tile-bar"><span id="humidityBar"></span></div>
+            </div>
+            <div class="tile">
+              <div class="tile-head"><ion-icon name="flag-outline"></ion-icon> Wind</div>
+              <div class="tile-value"><span id="windSpeed">--</span><small>m/s</small></div>
+              <div class="tile-sub" id="windDir">--</div>
+            </div>
+            <div class="tile">
+              <div class="tile-head"><ion-icon name="speedometer-outline"></ion-icon> Pressure</div>
+              <div class="tile-value"><span id="pressure">--</span><small>hPa</small></div>
+              <div class="tile-sub" id="pressureNote">--</div>
+            </div>
+            <div class="tile">
+              <div class="tile-head"><ion-icon name="cloud-outline"></ion-icon> Cloud cover</div>
+              <div class="tile-value"><span id="clouds">--</span><small>%</small></div>
+              <div class="tile-bar"><span id="cloudsBar"></span></div>
+            </div>
+            <div class="tile">
+              <div class="tile-head"><ion-icon name="eye-outline"></ion-icon> Visibility</div>
+              <div class="tile-value"><span id="visibility">--</span><small>km</small></div>
+              <div class="tile-sub" id="visibilityNote">--</div>
+            </div>
+            <div class="tile">
+              <div class="tile-head"><ion-icon name="umbrella-outline"></ion-icon> Rain (1 h)</div>
+              <div class="tile-value"><span id="rain1h">--</span><small>mm</small></div>
+              <div class="tile-sub" id="rainNote">--</div>
+            </div>
+          </div>
+
+          <!-- Sunrise / sunset -->
+          <h3 class="section-title">Sun</h3>
+          <div class="sun-card">
+            <div class="sun-item">
+              <ion-icon name="sunny-outline" class="sunrise-icon"></ion-icon>
+              <div>
+                <div class="sun-label">Sunrise</div>
+                <div class="sun-time" id="sunrise">--</div>
+              </div>
+            </div>
+            <div class="sun-divider"></div>
+            <div class="sun-item">
+              <ion-icon name="moon-outline" class="sunset-icon"></ion-icon>
+              <div>
+                <div class="sun-label">Sunset</div>
+                <div class="sun-time" id="sunset">--</div>
+              </div>
+            </div>
+          </div>
+          <p class="footnote" id="updatedNote">--</p>
+        </div>
+      </section>
+
+      <!-- ===== TAB 2: FIVE-DAY FORECAST (built in Part 3) ===== -->
+      <section id="view-forecast" class="tab-view hidden">
+        <div class="empty-state">
+          <div class="empty-icon"><ion-icon name="stats-chart-outline"></ion-icon></div>
+          <h2>5-day forecast</h2>
+          <p id="forecastPlaceholder">Search for a location to load the forecast.</p>
+        </div>
+      </section>
+
+      <!-- ===== TAB 3: AI ASSISTANT (built in Part 4) ===== -->
+      <section id="view-ai" class="tab-view hidden">
+        <div class="empty-state">
+          <div class="empty-icon"><ion-icon name="sparkles-outline"></ion-icon></div>
+          <h2>AI weather assistant</h2>
+          <p>Coming next: ask questions about the weather data.</p>
+        </div>
+      </section>
     </ion-content>
+
+    <!-- ===== BOTTOM TAB BAR (navigation) ===== -->
+    <ion-footer class="ion-no-border">
+      <ion-tab-bar id="tabBar" selected-tab="weather">
+        <ion-tab-button tab="weather">
+          <ion-icon name="partly-sunny-outline"></ion-icon>
+          <ion-label>Weather</ion-label>
+        </ion-tab-button>
+        <ion-tab-button tab="forecast">
+          <ion-icon name="stats-chart-outline"></ion-icon>
+          <ion-label>Forecast</ion-label>
+        </ion-tab-button>
+        <ion-tab-button tab="ai">
+          <ion-icon name="sparkles-outline"></ion-icon>
+          <ion-label>Assistant</ion-label>
+        </ion-tab-button>
+      </ion-tab-bar>
+    </ion-footer>
   </ion-app>
 
+  <!-- API keys (copy config.example.js to config.js) -->
   <script src="js/config.js"></script>
   <script src="js/script.js"></script>
 </body>
