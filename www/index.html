@@ -24,8 +24,15 @@
     </ion-header>
 
     <ion-content class="ion-padding">
-      <!-- 1. Search, 2. Current weather, 3. Forecast, 4. AI assistant: built in the next steps -->
-      <p>Project setup complete. Features coming next.</p>
+      <!-- 1. Search area -->
+      <ion-item>
+        <ion-input id="cityInput" label="Town or city" label-placement="stacked"
+                   placeholder="e.g. Jitra"></ion-input>
+      </ion-item>
+      <ion-button id="searchBtn" expand="block">Search</ion-button>
+
+      <!-- Results will be shown here by JavaScript -->
+      <div id="result"></div>
     </ion-content>
   </ion-app>
 
