@@ -91,13 +91,16 @@ Then open http://localhost:8100. Switch your browser's dev tools to a phone view
 
 ## Build the Android APK
 
+This uses the same Capacitor process as Assignment 1 (Capacitor 8.6, Android Studio).
+
 ```bash
-npx cap add android      # first time only
-npx cap sync android     # copy www/ into the Android project
-npx cap open android     # opens Android Studio
+npm install              # first time only
+npx cap add android      # first time only: creates the android/ project
+npx cap sync android     # copy www/ into the Android project (run after every code change)
+npx cap open android     # opens the project in Android Studio
 ```
 
-In Android Studio, go to **Build → Build App Bundle(s) / APK(s) → Build APK(s)**.
+In Android Studio, go to **Build → Generate App Bundles or APKs → Generate APKs**. The APK is created at `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Assignment checklist
 
