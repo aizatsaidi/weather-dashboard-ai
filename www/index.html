@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Weather Dashboard AI</title>
 
-  <!-- Ionic -->
-  <script type="module" src="https://cdn.jsdelivr.net/npm/@ionic/core/dist/ionic/ionic.esm.js"></script>
-  <script nomodule src="https://cdn.jsdelivr.net/npm/@ionic/core/dist/ionic/ionic.js"></script>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core/css/ionic.bundle.css" />
+  <!-- Ionic (version 8) -->
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@ionic/core@8/dist/ionic/ionic.esm.js"></script>
+  <script nomodule src="https://cdn.jsdelivr.net/npm/@ionic/core@8/dist/ionic/ionic.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@8/css/ionic.bundle.css" />
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
@@ -17,23 +17,73 @@
 </head>
 <body>
   <ion-app>
-    <ion-header>
-      <ion-toolbar color="primary">
+    <!-- Header: title + search box (stays visible on every tab) -->
+    <ion-header class="ion-no-border">
+      <ion-toolbar class="app-toolbar">
         <ion-title>Weather Dashboard AI</ion-title>
+      </ion-toolbar>
+      <ion-toolbar class="search-toolbar">
+        <div class="search-row">
+          <ion-input id="cityInput" class="city-input" fill="outline"
+                     placeholder="Search a town or city" aria-label="Town or city"></ion-input>
+          <ion-button id="searchBtn" class="search-btn" aria-label="Search">
+            <ion-icon slot="icon-only" name="search"></ion-icon>
+          </ion-button>
+        </div>
       </ion-toolbar>
     </ion-header>
 
-    <ion-content class="ion-padding">
-      <!-- 1. Search area -->
-      <ion-item>
-        <ion-input id="cityInput" label="Town or city" label-placement="stacked"
-                   placeholder="e.g. Jitra"></ion-input>
-      </ion-item>
-      <ion-button id="searchBtn" expand="block">Search</ion-button>
+    <ion-content id="mainContent" class="ion-padding">
 
-      <!-- Results will be shown here by JavaScript -->
-      <div id="result"></div>
+      <!-- Tab 1: current weather -->
+      <section id="view-weather" class="tab-view">
+        <div id="result">
+          <div class="empty-state">
+            <ion-icon name="partly-sunny-outline"></ion-icon>
+            <h2>Check the weather anywhere</h2>
+            <p>Type a town or city above and tap the search button.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: 5-day forecast (chart added in Part 3) -->
+      <section id="view-forecast" class="tab-view hidden">
+        <div id="forecastArea">
+          <div class="empty-state">
+            <ion-icon name="stats-chart-outline"></ion-icon>
+            <h2>5-day forecast</h2>
+            <p>Search for a town or city to load the forecast.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: AI assistant (added in Part 4) -->
+      <section id="view-ai" class="tab-view hidden">
+        <div class="empty-state">
+          <ion-icon name="sparkles-outline"></ion-icon>
+          <h2>AI weather assistant</h2>
+          <p>Coming soon: ask questions about the weather data.</p>
+        </div>
+      </section>
     </ion-content>
+
+    <!-- Bottom tab bar for navigation -->
+    <ion-footer>
+      <ion-tab-bar id="tabBar" selected-tab="weather">
+        <ion-tab-button tab="weather">
+          <ion-icon name="partly-sunny-outline"></ion-icon>
+          <ion-label>Weather</ion-label>
+        </ion-tab-button>
+        <ion-tab-button tab="forecast">
+          <ion-icon name="stats-chart-outline"></ion-icon>
+          <ion-label>Forecast</ion-label>
+        </ion-tab-button>
+        <ion-tab-button tab="ai">
+          <ion-icon name="sparkles-outline"></ion-icon>
+          <ion-label>Assistant</ion-label>
+        </ion-tab-button>
+      </ion-tab-bar>
+    </ion-footer>
   </ion-app>
 
   <script src="js/config.js"></script>

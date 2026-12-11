@@ -112,3 +112,123 @@
 .message ion-icon { font-size: 22px; flex-shrink: 0; }
 
 .footnote { text-align: center; font-size: 12px; color: var(--text-muted); margin: 18px 0 8px; }
+
+/* =========================================================
+   Step 6: header search, tabs, empty states
+   ========================================================= */
+.hidden { display: none !important; }
+
+.app-toolbar,
+.search-toolbar {
+  --background: linear-gradient(135deg, var(--brand-dark), var(--brand));
+  --color: #ffffff;
+  --border-width: 0;
+}
+.app-toolbar ion-title { font-weight: 700; }
+
+.search-toolbar { padding: 0 12px 12px; }
+.search-row { display: flex; gap: 8px; align-items: center; }
+
+.city-input {
+  flex: 1;
+  --background: #ffffff;
+  --color: var(--text-strong);
+  --placeholder-color: var(--text-muted);
+  --border-radius: 14px;
+  --border-color: transparent;
+  --padding-start: 14px;
+  min-height: 48px;
+}
+.search-btn {
+  --background: #fde68a;
+  --background-activated: #fcd34d;
+  --color: var(--brand-dark);
+  --border-radius: 14px;
+  --box-shadow: none;
+  width: 52px;
+  height: 48px;
+  margin: 0;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 48px 16px 24px;
+  color: var(--text-muted);
+}
+.empty-state ion-icon {
+  font-size: 44px;
+  color: var(--brand);
+  background: #dbeafe;
+  padding: 20px;
+  border-radius: 50%;
+}
+.empty-state h2 { color: var(--text-strong); font-size: 20px; font-weight: 700; margin: 16px 0 6px; }
+.empty-state p { margin: 0; line-height: 1.5; }
+
+ion-tab-bar {
+  --background: #ffffff;
+  --color: var(--text-muted);
+  --color-selected: var(--brand);
+  height: 60px;
+}
+ion-tab-button { font-weight: 600; }
+
+/* =========================================================
+   Step 7: forecast charts and day list
+   ========================================================= */
+.forecast-header { margin: 4px 4px 14px; }
+.forecast-header h2 {
+  display: flex; align-items: center; gap: 6px;
+  margin: 0; font-size: 20px; font-weight: 800; color: var(--text-strong);
+}
+.forecast-header h2 ion-icon { color: var(--brand); }
+.forecast-header p { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.4; }
+
+.chart-card {
+  background: #ffffff;
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  padding: 14px 0 8px;
+  margin-bottom: 12px;
+}
+.chart-title {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 14px 6px;
+  font-size: 14px; font-weight: 700; color: var(--text-strong);
+}
+.chart-title ion-icon { color: var(--brand); font-size: 18px; }
+
+/* Day selector above the charts */
+#daySelector { margin-bottom: 12px; --background: #e2e8f0; border-radius: 12px; }
+#daySelector ion-segment-button { --indicator-color: #ffffff; --color-checked: var(--brand-dark); min-width: 72px; font-weight: 600; text-transform: none; }
+
+.chart-box { height: 230px; position: relative; padding: 0 10px; }
+.chart-box.short { height: 160px; }
+
+.scroll-hint {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 12px; color: var(--text-muted); margin: 4px 0 0;
+}
+
+.day-list {
+  background: #ffffff;
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+.day-row {
+  display: grid;
+  grid-template-columns: 86px 40px 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 14px;
+}
+.day-row:last-child { border-bottom: none; }
+.day-name { font-weight: 700; color: var(--text-strong); }
+.day-row img { width: 40px; height: 40px; }
+.day-desc { color: var(--text-muted); text-transform: capitalize; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-rain { display: flex; align-items: center; gap: 2px; color: #0284c7; font-size: 13px; font-weight: 600; }
+.day-temp { color: var(--text-muted); white-space: nowrap; }
+.day-temp strong { color: var(--text-strong); }

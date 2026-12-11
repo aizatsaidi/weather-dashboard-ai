@@ -12,15 +12,55 @@ const OWM_BASE = 'https://api.openweathermap.org/data/2.5';
 const cityInput = document.getElementById('cityInput');
 const searchBtn = document.getElementById('searchBtn');
 const result = document.getElementById('result');
+const forecastArea = document.getElementById('forecastArea');
+const tabBar = document.getElementById('tabBar');
+
+// ---------- App state ----------
+// The latest successful search is saved here. The forecast chart and the
+// AI assistant will both read from this, so they always use the newest place.
+const appState = {
+  current: null,   // JSON from the Current Weather API
+  forecast: null   // JSON from the 5 Day / 3 Hour Forecast API
+};
+
+// The Chart.js charts currently on screen (destroyed before drawing new ones)
+let tempChart = null;
+let rainChart = null;
 
 // ---------- Run handleSearch() when Search is tapped ----------
 searchBtn.addEventListener('click', handleSearch);
+
+// Pressing Enter (or Search on the phone keyboard) also searches
+cityInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') handleSearch();
+});
+
+// ---------- Step 6: bottom tab bar navigation ----------
+// Ionic fires "ionTabButtonClick" when a tab button is tapped.
+tabBar.addEventListener('ionTabButtonClick', (event) => {
+  showTab(event.detail.tab);
+});
+
+// Show one section (weather / forecast / ai) and hide the others
+function showTab(tabName) {
+  tabBar.selectedTab = tabName;
+  document.querySelectorAll('.tab-view').forEach((view) => view.classList.add('hidden'));
+  document.getElementById('view-' + tabName).classList.remove('hidden');
+  document.getElementById('mainContent').scrollToTop(200);
+
+  // Charts drawn while their tab was hidden need to be resized when shown
+  if (tabName === 'forecast') {
+    if (tempChart) tempChart.resize();
+    if (rainChart) rainChart.resize();
+  }
+}
 
 // ---------- Get the current weather from OpenWeatherMap ----------
 async function handleSearch() {
   const city = (cityInput.value || '').trim();
 
   if (city === '') {
+    showTab('weather');
     showMessage('error', 'alert-circle-outline', 'Please type a town or city first.');
     return;
   }
@@ -30,6 +70,7 @@ async function handleSearch() {
   const url = `${OWM_BASE}/weather?q=${encodeURIComponent(city)}&units=metric&appid=${CONFIG.OWM_API_KEY}`;
 
   // Loading feedback: show a spinner message and stop double-taps
+  showTab('weather');   // results appear on the Weather tab
   showMessage('loading', null, 'Loading weather for ' + city + '...');
   searchBtn.disabled = true;
 
@@ -51,8 +92,23 @@ async function handleSearch() {
     // 3. Turn the reply into a JavaScript object
     const data = await response.json();
 
-    // 4. Show the values on screen
+    // 4. Step 5: get the 5-day forecast for the SAME place.
+    //    We use the coordinates (lat/lon) from the current weather reply,
+    //    so the forecast always matches the location that was found.
+    const forecastUrl = `${OWM_BASE}/forecast?lat=${data.coord.lat}&lon=${data.coord.lon}&units=metric&appid=${CONFIG.OWM_API_KEY}`;
+    const forecastResponse = await fetch(forecastUrl);
+    if (!forecastResponse.ok) {
+      throw new Error('Could not load the forecast (HTTP ' + forecastResponse.status + ').');
+    }
+    const forecast = await forecastResponse.json();
+
+    // 5. Save both results, replacing the previous location's data
+    appState.current = data;
+    appState.forecast = forecast;
+
+    // 6. Show the values on screen
     showCurrentWeather(data);
+    showForecast();
 
   } catch (error) {
     // Network problems end up here too (e.g. no internet)
@@ -151,8 +207,214 @@ function showCurrentWeather(data) {
       </div>
     </div>
 
-    <p class="footnote">Times shown in ${place} local time · Data from OpenWeatherMap</p>
+    <p class="footnote">
+      Times shown in ${place} local time · Data from OpenWeatherMap<br />
+      5-day forecast loaded (${appState.forecast.list.length} time points, every 3 hours)
+    </p>
   `;
+}
+
+// =========================================================
+// Step 7: five-day forecast (Chart.js)
+// =========================================================
+function showForecast() {
+  const list = appState.forecast.list;      // the 3-hour records (normally 40)
+  const tz = appState.current.timezone;     // times shown in the searched place's local time
+  const place = appState.current.name + ', ' + appState.current.sys.country;
+
+  // 1. Group the records by local day, keeping them in time order
+  const dayNames = [];
+  list.forEach((item) => {
+    const day = formatLocalDay(item.dt, tz);           // e.g. "Sat 12 Dec"
+    if (!dayNames.includes(day)) dayNames.push(day);
+  });
+
+  const first = list[0];
+  const last = list[list.length - 1];
+
+  // 2. Build the Forecast tab layout (day selector + 2 charts + day list)
+  const dayButtons = dayNames.map((day) =>
+    `<ion-segment-button value="${day}"><ion-label>${day.split(' ').slice(0, 2).join(' ')}</ion-label></ion-segment-button>`
+  ).join('');
+
+  forecastArea.innerHTML = `
+    <div class="forecast-header">
+      <h2><ion-icon name="location"></ion-icon> ${place}</h2>
+      <p>${list.length} forecasts, every 3 hours · ${formatLocalDay(first.dt, tz)} ${formatLocalHour(first.dt, tz)}
+         to ${formatLocalDay(last.dt, tz)} ${formatLocalHour(last.dt, tz)} (${formatUtcOffset(tz)})</p>
+    </div>
+
+    <ion-segment id="daySelector" value="all" scrollable="true">
+      <ion-segment-button value="all"><ion-label>All 5 days</ion-label></ion-segment-button>
+      ${dayButtons}
+    </ion-segment>
+
+    <div class="chart-card">
+      <div class="chart-title"><ion-icon name="thermometer-outline"></ion-icon> Temperature (°C)</div>
+      <div class="chart-box"><canvas id="tempCanvas"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-title"><ion-icon name="umbrella-outline"></ion-icon> Chance of rain (%)</div>
+      <div class="chart-box short"><canvas id="rainCanvas"></canvas></div>
+    </div>
+    <p class="scroll-hint"><ion-icon name="hand-left-outline"></ion-icon> Tap a day above for a closer look, or tap the chart for exact values</p>
+
+    <h3 class="section-title">Day by day</h3>
+    <div class="day-list">${buildDaySummary(list, tz)}</div>
+  `;
+
+  // 3. Remove the old charts (from the previous search) before drawing new ones
+  if (tempChart) tempChart.destroy();
+  if (rainChart) rainChart.destroy();
+
+  // 4. Create the charts (empty for now; drawForecastCharts fills them)
+  tempChart = new Chart(document.getElementById('tempCanvas'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: 'Temperature (°C)',
+          data: [],
+          borderColor: '#2563eb',
+          backgroundColor: 'rgba(37, 99, 235, 0.12)',
+          fill: true,
+          tension: 0.35,
+          pointRadius: 2
+        },
+        {
+          label: 'Feels like (°C)',
+          data: [],
+          borderColor: '#f59e0b',
+          borderDash: [5, 4],
+          fill: false,
+          tension: 0.35,
+          pointRadius: 0
+        }
+      ]
+    },
+    options: chartOptions('°C')
+  });
+
+  rainChart = new Chart(document.getElementById('rainCanvas'), {
+    type: 'bar',
+    data: {
+      labels: [],
+      datasets: [{
+        label: 'Chance of rain (%)',
+        data: [],
+        backgroundColor: 'rgba(56, 189, 248, 0.75)',
+        borderRadius: 3
+      }]
+    },
+    options: chartOptions('%', 100)
+  });
+
+  // 5. Show all 5 days first, and redraw when another day is tapped
+  drawForecastCharts('all');
+  document.getElementById('daySelector').addEventListener('ionChange', (event) => {
+    drawForecastCharts(event.detail.value);
+  });
+}
+
+// Fill both charts with either all records ("all") or one day's records
+function drawForecastCharts(selectedDay) {
+  const tz = appState.current.timezone;
+  const records = selectedDay === 'all'
+    ? appState.forecast.list
+    : appState.forecast.list.filter((item) => formatLocalDay(item.dt, tz) === selectedDay);
+
+  let previousDay = '';
+  const labels = records.map((item) => {
+    const day = formatLocalDay(item.dt, tz);
+    const time = formatLocalHour(item.dt, tz);
+    let label;
+    if (selectedDay === 'all') {
+      // All days: show the day name where each new day starts
+      label = day !== previousDay ? day.split(' ').slice(0, 2).join(' ') : '';
+    } else {
+      // One day: show every 3-hour time
+      label = time;
+    }
+    previousDay = day;
+    return label;
+  });
+
+  // Keep the matching records so tooltips can show the full date and time
+  tempChart.$records = records;
+  rainChart.$records = records;
+
+  tempChart.data.labels = labels;
+  tempChart.data.datasets[0].data = records.map((item) => Math.round(item.main.temp * 10) / 10);
+  tempChart.data.datasets[1].data = records.map((item) => Math.round(item.main.feels_like * 10) / 10);
+  tempChart.data.datasets[0].pointRadius = selectedDay === 'all' ? 2 : 4;
+  tempChart.update();
+
+  rainChart.data.labels = labels;
+  // pop = probability of precipitation, from 0 to 1, so multiply by 100 for %
+  rainChart.data.datasets[0].data = records.map((item) => Math.round((item.pop || 0) * 100));
+  rainChart.update();
+}
+
+// Shared Chart.js settings for both charts
+function chartOptions(unit, yMax) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,   // use the height set in CSS
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { position: 'top', align: 'start', labels: { boxWidth: 12, font: { size: 12 } } },
+      tooltip: {
+        callbacks: {
+          // Tooltip title: full date and time, e.g. "Sat 12 Dec, 3 PM"
+          title: (items) => {
+            const tz = appState.current.timezone;
+            const item = items[0].chart.$records[items[0].dataIndex];
+            return formatLocalDay(item.dt, tz) + ', ' + formatLocalHour(item.dt, tz);
+          },
+          label: (ctx) => ` ${ctx.dataset.label.split(' (')[0]}: ${ctx.parsed.y}${unit}`
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { display: false },
+        ticks: { autoSkip: false, maxRotation: 0, font: { size: 11 } }
+      },
+      y: { beginAtZero: unit === '%', max: yMax, ticks: { callback: (value) => value + unit } }
+    }
+  };
+}
+
+// One row per day: lowest and highest temperature, and the highest chance of rain
+function buildDaySummary(list, tz) {
+  const days = {};
+  list.forEach((item) => {
+    const day = formatLocalDay(item.dt, tz);
+    if (!days[day]) days[day] = { min: Infinity, max: -Infinity, rain: 0, icon: item.weather[0].icon, desc: item.weather[0].description };
+    days[day].min = Math.min(days[day].min, item.main.temp_min);
+    days[day].max = Math.max(days[day].max, item.main.temp_max);
+    days[day].rain = Math.max(days[day].rain, item.pop || 0);
+    // Use the midday picture for the day if there is one
+    if (formatLocalHour(item.dt, tz) === '12 PM') {
+      days[day].icon = item.weather[0].icon;
+      days[day].desc = item.weather[0].description;
+    }
+  });
+
+  return Object.keys(days).map((day) => {
+    const d = days[day];
+    return `
+      <div class="day-row">
+        <div class="day-name">${day}</div>
+        <img src="https://openweathermap.org/img/wn/${d.icon}.png" alt="${d.desc}" />
+        <div class="day-desc">${d.desc}</div>
+        <div class="day-rain"><ion-icon name="water"></ion-icon>${Math.round(d.rain * 100)}%</div>
+        <div class="day-temp"><strong>${Math.round(d.max)}°</strong> / ${Math.round(d.min)}°</div>
+      </div>
+    `;
+  }).join('');
 }
 
 // ---------- Show a loading or error message in the result area ----------
@@ -184,6 +446,22 @@ function formatLocalTime(unixSeconds, offsetSeconds) {
     hour: 'numeric',
     minute: '2-digit',
     hour12: true
+  });
+}
+
+// e.g. "Sat 12 Dec" in the searched place's local time
+function formatLocalDay(unixSeconds, offsetSeconds) {
+  const localDate = new Date((unixSeconds + offsetSeconds) * 1000);
+  return localDate.toLocaleDateString('en-GB', {
+    timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short'
+  });
+}
+
+// e.g. "3 PM" in the searched place's local time
+function formatLocalHour(unixSeconds, offsetSeconds) {
+  const localDate = new Date((unixSeconds + offsetSeconds) * 1000);
+  return localDate.toLocaleTimeString('en-US', {
+    timeZone: 'UTC', hour: 'numeric', hour12: true
   });
 }
 
