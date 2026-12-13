@@ -703,6 +703,7 @@ body.sky-rain .sky-fog { opacity: 0.45; }
   flex: 1;
   --background: rgba(255, 255, 255, 0.95); --color: var(--text-strong);
   --border-radius: 16px; --padding-start: 14px; --padding-end: 14px;
+  --padding-top: 11px; --padding-bottom: 11px;   /* same space above and below, so the text is centred */
   --highlight-height: 0;
   border-radius: 16px; min-height: 44px;
 }
