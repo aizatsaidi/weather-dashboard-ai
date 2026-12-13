@@ -57,6 +57,12 @@
     </ion-header>
 
     <ion-content id="mainContent" class="ion-padding">
+      <!-- Floating AI button (Weather and Forecast tabs) opens the pop-up chat -->
+      <ion-fab id="aiFab" slot="fixed" vertical="bottom" horizontal="end">
+        <ion-fab-button id="aiFabBtn" class="ai-fab" aria-label="Ask the AI assistant">
+          <ion-icon name="sparkles"></ion-icon>
+        </ion-fab-button>
+      </ion-fab>
 
       <!-- Tab 1: current weather -->
       <section id="view-weather" class="tab-view">
@@ -111,6 +117,29 @@
         </div>
       </section>
     </ion-content>
+
+    <!-- Pop-up AI chat. It shows the SAME conversation as the Assistant page:
+         the chat and question box are moved in here while it is open. -->
+    <div id="aiPopup" class="ai-popup hidden" role="dialog" aria-modal="true" aria-labelledby="aiPopupTitle">
+      <div class="ai-popup-backdrop" id="aiPopupBackdrop"></div>
+      <div class="ai-popup-panel">
+        <div class="ai-popup-head">
+          <span class="ai-popup-icon"><ion-icon name="sparkles"></ion-icon></span>
+          <div class="ai-popup-titles">
+            <div id="aiPopupTitle" class="ai-popup-title">AI weather assistant</div>
+            <div id="aiPopupSub" class="ai-popup-sub">Search for a place first</div>
+          </div>
+          <ion-button id="aiPopupExpand" fill="clear" class="ai-popup-btn" aria-label="Open the full Assistant page">
+            <ion-icon slot="icon-only" name="expand-outline"></ion-icon>
+          </ion-button>
+          <ion-button id="aiPopupClose" fill="clear" class="ai-popup-btn" aria-label="Close">
+            <ion-icon slot="icon-only" name="close"></ion-icon>
+          </ion-button>
+        </div>
+        <div id="aiPopupBody" class="ai-popup-body"></div>
+        <div id="aiPopupFoot" class="ai-popup-foot"></div>
+      </div>
+    </div>
 
     <ion-footer class="ion-no-border">
       <!-- Assistant input (only shown on the Assistant tab) -->

@@ -70,6 +70,7 @@ function showTab(tabName) {
   document.querySelectorAll('.tab-view').forEach((view) => view.classList.add('hidden'));
   document.getElementById('view-' + tabName).classList.remove('hidden');
   document.getElementById('askBar').classList.toggle('hidden', tabName !== 'ai');
+  document.getElementById('aiFab').classList.toggle('hidden', tabName === 'ai');
   document.getElementById('mainContent').scrollToTop(200);
 
   // Charts drawn while their tab was hidden need to be resized when shown
@@ -180,6 +181,8 @@ function showCurrentWeather(data) {
   document.getElementById('brandSub').textContent = 'Showing ' + place;
 
   result.innerHTML = `
+    <div class="wx-layout">
+    <div class="wx-main">
     <div class="hero fade-in">
       <div class="hero-place"><ion-icon name="location"></ion-icon> ${place}</div>
       <div class="hero-local">Local time ${formatLocalDay(data.dt, tz)}, ${formatLocalTime(data.dt, tz)} · ${formatUtcOffset(tz)}</div>
@@ -198,7 +201,9 @@ function showCurrentWeather(data) {
 
     <h3 class="section-title fade-in">Next 24 hours <small>Swipe →</small></h3>
     <div class="hourly fade-in">${buildHourly()}</div>
+    </div>
 
+    <div class="wx-side">
     <h3 class="section-title fade-in">Current conditions</h3>
     <div class="tile-grid fade-in">
       ${buildTiles(data)}
@@ -219,6 +224,8 @@ function showCurrentWeather(data) {
         </div>
       </div>
     </div>
+    </div>
+    </div>
 
     <p class="footnote fade-in">
       Times shown in ${place} local time · Data from OpenWeatherMap<br />
@@ -230,7 +237,7 @@ function showCurrentWeather(data) {
   const insightBtn = document.getElementById('insightBtn');
   if (insightBtn) {
     insightBtn.addEventListener('click', () => {
-      showTab('ai');
+      openAiPopup();
       askAssistant(insightBtn.dataset.question);
     });
   }
@@ -518,19 +525,25 @@ function showForecast() {
       ${dayButtons}
     </ion-segment>
 
-    <div class="chart-card">
-      <div class="chart-title"><ion-icon name="thermometer-outline"></ion-icon> Temperature (°C)</div>
-      <div class="chart-box"><canvas id="tempCanvas"></canvas></div>
-    </div>
+    <div class="fc-grid">
+      <div class="chart-card fc-temp">
+        <div class="chart-title"><ion-icon name="thermometer-outline"></ion-icon> Temperature (°C)</div>
+        <div class="chart-box"><canvas id="tempCanvas"></canvas></div>
+      </div>
 
-    <div class="chart-card">
-      <div class="chart-title"><ion-icon name="umbrella-outline"></ion-icon> Chance of rain (%)</div>
-      <div class="chart-box short"><canvas id="rainCanvas"></canvas></div>
-    </div>
-    <p class="scroll-hint"><ion-icon name="hand-left-outline"></ion-icon> Tap a day above for a closer look, or tap the chart for exact values</p>
+      <div class="fc-rain">
+        <div class="chart-card">
+          <div class="chart-title"><ion-icon name="umbrella-outline"></ion-icon> Chance of rain (%)</div>
+          <div class="chart-box short"><canvas id="rainCanvas"></canvas></div>
+        </div>
+        <p class="scroll-hint"><ion-icon name="hand-left-outline"></ion-icon> Tap a day above for a closer look, or tap the chart for exact values</p>
+      </div>
 
-    <h3 class="section-title">Day by day</h3>
-    <div class="day-list">${buildDaySummary(list, tz)}</div>
+      <div class="fc-days">
+        <h3 class="section-title">Day by day</h3>
+        <div class="day-list">${buildDaySummary(list, tz)}</div>
+      </div>
+    </div>
   `;
 
   // 3. Remove the old charts (from the previous search) before drawing new ones
@@ -796,6 +809,7 @@ function startNewChat() {
   const place = appState.current.name + ', ' + appState.current.sys.country;
   chatHistory = [];   // forget answers about the previous location
   aiContext.classList.add('ready');
+  document.getElementById('aiPopupSub').textContent = 'Using live data for ' + place;
   aiContext.innerHTML = `<ion-icon name="checkmark-circle-outline"></ion-icon>
     <span>Answering with OpenWeatherMap data for ${place}</span>`;
   // If the last thing in the chat is already a "Now using…" note, just update it
@@ -1011,10 +1025,7 @@ function addBubble(type, text) {
   bubble.className = 'bubble ' + (type === 'error' || type === 'thinking' || type === 'note' ? 'ai ' + type : type);
   bubble.innerHTML = type === 'ai' ? formatAnswer(text) : escapeHtml(text);
   chatLog.appendChild(bubble);
-  // Only scroll down to the new message when the Assistant tab is open
-  if (!document.getElementById('view-ai').classList.contains('hidden')) {
-    setTimeout(() => document.getElementById('mainContent').scrollToBottom(300), 50);
-  }
+  scrollChatToBottom();
   return bubble;
 }
 
@@ -1042,4 +1053,75 @@ function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text;
   return div.innerHTML;
+}
+
+
+// =========================================================
+// Pop-up AI chat (opened from the floating button)
+// The pop-up does not have its own chat: it borrows the Assistant
+// page's chat and question box while open, so both always show
+// the same conversation.
+// =========================================================
+const aiPopup = document.getElementById('aiPopup');
+const aiPopupBody = document.getElementById('aiPopupBody');
+const aiPopupFoot = document.getElementById('aiPopupFoot');
+const askBar = document.getElementById('askBar');
+let popupOpen = false;
+
+document.getElementById('aiFabBtn').addEventListener('click', openAiPopup);
+document.getElementById('aiPopupClose').addEventListener('click', () => closeAiPopup());
+document.getElementById('aiPopupBackdrop').addEventListener('click', () => closeAiPopup());
+document.getElementById('aiPopupExpand').addEventListener('click', () => {
+  closeAiPopup();
+  showTab('ai');
+});
+
+// Escape key closes the pop-up (desktop)
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && popupOpen) closeAiPopup();
+});
+
+// Android Back button closes the pop-up instead of leaving the app
+window.addEventListener('popstate', () => {
+  if (popupOpen) closeAiPopup(true);
+});
+
+function openAiPopup() {
+  if (popupOpen) return;
+  popupOpen = true;
+
+  // Move the chat and the question box into the pop-up
+  aiPopupBody.appendChild(chatLog);
+  aiPopupFoot.appendChild(askBar);
+  askBar.classList.remove('hidden');
+
+  aiPopup.classList.remove('hidden');
+  requestAnimationFrame(() => aiPopup.classList.add('open'));   // slide in
+  history.pushState({ aiPopup: true }, '');                    // so Back closes it
+  scrollChatToBottom();
+}
+
+function closeAiPopup(fromBackButton = false) {
+  if (!popupOpen) return;
+  popupOpen = false;
+
+  // Put the chat and question box back on the Assistant page
+  aiContext.after(chatLog);
+  document.querySelector('ion-footer').prepend(askBar);
+  askBar.classList.toggle('hidden', tabBar.selectedTab !== 'ai');
+
+  aiPopup.classList.remove('open');
+  setTimeout(() => aiPopup.classList.add('hidden'), 250);      // after the slide-out
+  if (!fromBackButton) history.back();                         // remove the Back step we added
+}
+
+// Scroll to the newest message, wherever the chat is showing
+function scrollChatToBottom() {
+  setTimeout(() => {
+    if (popupOpen) {
+      aiPopupBody.scrollTo({ top: aiPopupBody.scrollHeight, behavior: 'smooth' });
+    } else if (!document.getElementById('view-ai').classList.contains('hidden')) {
+      document.getElementById('mainContent').scrollToBottom(300);
+    }
+  }, 50);
 }
