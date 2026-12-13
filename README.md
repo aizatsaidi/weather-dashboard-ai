@@ -179,7 +179,7 @@ Based on the Assignment 2 brief (sections 1 to 8).
 **7. Submission**
 - [x] Android APK
 - [x] Full source code, enough for the lecturer to run and rebuild the app (including `www/js/config.js` with keys in the submitted copy)
-- [ ] Full AI conversations (all prompts and responses)
+- [x] Full AI conversations (all prompts and responses)
 - [x] At least 3 screenshots: current weather, forecast visualisation, AI question and answer
 
 **8. Before you submit**
