@@ -30,7 +30,40 @@
 <body class="sky-default">
   <ion-app>
     <!-- Animated sky behind the whole app (changes with the weather) -->
-    <div class="sky-fx" aria-hidden="true"><span class="sky-glow"></span><span class="sky-particles"></span></div>
+    <div class="sky-fx" aria-hidden="true">
+      <span class="sky-glow"></span>
+      <span class="sky-moon"></span>
+      <!-- Clouds drifting across the sky (cloudy, rain, storm, mist) -->
+      <div class="sky-clouds">
+        <svg class="drift-cloud c1" viewBox="0 0 200 80"><path d="M30 70 a26 26 0 0 1 8-51 a34 34 0 0 1 64-6 a28 28 0 0 1 50 14 a24 24 0 0 1 18 43 Z" /></svg>
+        <svg class="drift-cloud c2" viewBox="0 0 200 80"><path d="M30 70 a26 26 0 0 1 8-51 a34 34 0 0 1 64-6 a28 28 0 0 1 50 14 a24 24 0 0 1 18 43 Z" /></svg>
+        <svg class="drift-cloud c3" viewBox="0 0 200 80"><path d="M30 70 a26 26 0 0 1 8-51 a34 34 0 0 1 64-6 a28 28 0 0 1 50 14 a24 24 0 0 1 18 43 Z" /></svg>
+      </div>
+      <span class="sky-particles"></span>
+      <!-- Landscape: far mountains, middle hills, near hills with trees and a small village -->
+      <svg class="landscape" viewBox="0 0 1440 320" preserveAspectRatio="xMidYMax slice">
+        <path class="land-far" d="M0 200 Q60 170 120 158 T240 150 Q300 120 360 112 T480 150 Q540 130 600 118 T720 160 Q790 120 850 98 T980 140 Q1040 125 1110 112 T1240 158 Q1290 140 1340 128 T1440 140 L1440 320 L0 320 Z" />
+        <path class="land-mid" d="M0 232 C160 192 300 252 470 216 C640 182 760 242 930 210 C1100 180 1260 236 1440 204 L1440 320 L0 320 Z" />
+        <path class="land-near" d="M0 272 C200 242 380 292 560 264 C760 234 900 286 1100 258 C1250 238 1360 262 1440 250 L1440 320 L0 320 Z" />
+        <!-- Trees -->
+        <g class="land-near">
+          <path d="M118 262 l14 -40 l14 40 Z" /><path d="M140 258 l17 -50 l17 50 Z" /><path d="M168 262 l12 -34 l12 34 Z" />
+          <path d="M1170 258 l15 -44 l15 44 Z" /><path d="M1196 254 l18 -54 l18 54 Z" /><path d="M1226 256 l13 -38 l13 38 Z" />
+          <path d="M640 256 l11 -30 l11 30 Z" /><path d="M658 254 l14 -40 l14 40 Z" />
+        </g>
+        <!-- Small village -->
+        <g class="land-near">
+          <path d="M860 262 v-26 l18 -16 l18 16 v26 Z" />
+          <path d="M902 264 v-34 l22 -20 l22 20 v34 Z" />
+          <path d="M952 262 v-22 l15 -13 l15 13 v22 Z" />
+        </g>
+        <g class="village-lights">
+          <rect x="868" y="242" width="7" height="7" rx="1" /><rect x="913" y="236" width="8" height="8" rx="1" />
+          <rect x="927" y="236" width="8" height="8" rx="1" /><rect x="961" y="245" width="6" height="6" rx="1" />
+        </g>
+      </svg>
+      <span class="sky-fog"></span>
+    </div>
 
     <!-- Header: title + search box (stays visible on every tab) -->
     <ion-header class="ion-no-border">
@@ -140,6 +173,9 @@
         <div id="aiPopupFoot" class="ai-popup-foot"></div>
       </div>
     </div>
+
+    <!-- Selected time on the Forecast charts (tap a chart to choose a time) -->
+    <div id="selectionCard" class="selection-card hidden" aria-live="polite"></div>
 
     <!-- Details for one time slot (opened by tapping a card in "Next 24 hours") -->
     <div id="detailSheet" class="sheet detail-sheet hidden" role="dialog" aria-modal="true" aria-label="Weather details">

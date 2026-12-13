@@ -80,6 +80,7 @@ function showTab(tabName) {
     if (rainChart) rainChart.resize();
     if (windChart) windChart.resize();
   }
+  updateSelectionCard();   // the "selected time" card only shows on the Forecast tab
 }
 
 // ---------- Get the current weather from OpenWeatherMap ----------
@@ -616,6 +617,7 @@ function showForecast() {
 
   // 3. Remove the old charts (from the previous search) before drawing new ones
   [tempChart, rainChart, windChart].forEach((chart) => { if (chart) chart.destroy(); });
+  clearForecastSelection();
 
   // 4. Temperature: colour-changing line, night shading, icons and high/low labels
   tempChart = new Chart(document.getElementById('tempCanvas'), {
@@ -650,7 +652,7 @@ function showForecast() {
       ]
     },
     options: chartOptions('°C', { topPadding: 40 }),
-    plugins: [nightShading, dayDividers, weatherIcons, highLowLabels]
+    plugins: [nightShading, dayDividers, weatherIcons, highLowLabels, selectedTimeLine]
   });
 
   // 5. Rain: bars for the chance of rain + a line for the amount in mm
@@ -683,7 +685,7 @@ function showForecast() {
       ]
     },
     options: chartOptions('%', { yMax: 100, secondUnit: 'mm' }),
-    plugins: [nightShading, dayDividers]
+    plugins: [nightShading, dayDividers, selectedTimeLine]
   });
 
   // 6. Wind: speed (filled) and gusts (dashed)
@@ -717,7 +719,7 @@ function showForecast() {
       ]
     },
     options: chartOptions('m/s', { beginAtZero: true }),
-    plugins: [nightShading, dayDividers]
+    plugins: [nightShading, dayDividers, selectedTimeLine]
   });
 
   // 7. Show all 5 days first, and redraw when another day is chosen
@@ -760,7 +762,7 @@ function drawForecastCharts(selectedDay) {
       // all days: the day name where each new day starts
       // (skip a short first day, or its name would overlap the next one)
       // On narrow phone screens show only the weekday ("Sat") so the names don't touch
-      const name = tempChart.width < 600 ? day.split(' ')[0] : shortDay(day);
+      const name = window.innerWidth < 700 ? day.split(' ')[0] : shortDay(day);
       label = i === 0 && slotsPerDay[day] < 3 ? '' : name;
     } else {
       label = '';
@@ -800,6 +802,19 @@ function chartOptions(unit, extra = {}) {
     animation: { duration: 700, easing: 'easeOutQuart' },
     interaction: { mode: 'index', intersect: false },
     layout: { padding: { top: extra.topPadding || 8, right: 4 } },
+    // Tap/click a time on any chart: select it on all three charts
+    onClick: (event, elements, chart) => {
+      const index = timeIndexAtEvent(chart, event);
+      if (index !== null) selectForecastTime(chart.$records[index].dt);
+    },
+    // Hover on one chart: show a faint line at the same time on the others
+    onHover: (event, elements, chart) => {
+      const index = timeIndexAtEvent(chart, event);
+      const dt = index !== null ? chart.$records[index].dt : null;
+      if (dt === hoverDt) return;
+      hoverDt = dt;
+      [tempChart, rainChart, windChart].forEach((c) => { if (c && c !== chart) c.draw(); });
+    },
     plugins: {
       legend: { display: false },   // our own legend is shown above each chart
       tooltip: {
@@ -1596,5 +1611,127 @@ function renderDetail() {
   // Highlight the matching card in the strip (only the first 9 are shown there)
   document.querySelectorAll('.hour').forEach((card) => {
     card.classList.toggle('selected', Number(card.dataset.index) === detailIndex);
+  });
+}
+
+
+// =========================================================
+// Linked charts: tap a time on any chart to select it on all three,
+// and show its values in a card at the bottom of the screen
+// =========================================================
+let selectedDt = null;   // the selected forecast time (Unix seconds), or null
+let hoverDt = null;      // the time under the mouse (desktop), or null
+
+// Which time slot (index in the chart) is under the finger / mouse?
+function timeIndexAtEvent(chart, event) {
+  if (!chart.$records || !chart.$records.length) return null;
+  const points = chart.getElementsAtEventForMode(event, 'index', { intersect: false }, false);
+  return points.length ? points[0].index : null;
+}
+
+function selectForecastTime(dt) {
+  selectedDt = dt;
+  [tempChart, rainChart, windChart].forEach((chart) => chart && chart.draw());
+  updateSelectionCard();
+}
+
+function clearForecastSelection() {
+  selectedDt = null;
+  hoverDt = null;
+  [tempChart, rainChart, windChart].forEach((chart) => chart && chart.draw());
+  updateSelectionCard();
+}
+
+// Draws the glowing line for the selected time (and a faint line while hovering)
+const selectedTimeLine = {
+  id: 'selectedTimeLine',
+  afterDatasetsDraw(chart) {
+    const records = chart.$records;
+    if (!records) return;
+    const { ctx, chartArea, scales } = chart;
+    const drawLine = (dt, selected) => {
+      const i = records.findIndex((item) => item.dt === dt);
+      if (i === -1) return;   // that time is not in the current view (another day)
+      const x = scales.x.getPixelForValue(i);
+      ctx.save();
+      if (selected) {
+        ctx.shadowColor = 'rgba(253, 224, 71, 0.9)';
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+      } else {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+      }
+      ctx.beginPath();
+      ctx.moveTo(x, chartArea.top);
+      ctx.lineTo(x, chartArea.bottom);
+      ctx.stroke();
+      if (selected) {
+        // A dot on each line of the chart at the selected time
+        ctx.shadowBlur = 0;
+        chart.data.datasets.forEach((dataset, d) => {
+          const meta = chart.getDatasetMeta(d);
+          if (meta.type !== 'line' || !meta.data[i]) return;
+          ctx.beginPath();
+          ctx.arc(meta.data[i].x, meta.data[i].y, 5, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = '#f59e0b';
+          ctx.stroke();
+        });
+      }
+      ctx.restore();
+    };
+    if (hoverDt !== null && hoverDt !== selectedDt) drawLine(hoverDt, false);
+    if (selectedDt !== null) drawLine(selectedDt, true);
+  }
+};
+
+// The card at the bottom with all the values for the selected time
+function updateSelectionCard() {
+  const card = document.getElementById('selectionCard');
+  const onForecast = tabBar.selectedTab === 'forecast';
+  const show = selectedDt !== null && onForecast && appState.forecast;
+  card.classList.toggle('hidden', !show);
+  // The card has its own "Ask AI" button, so hide the floating one while it shows
+  document.getElementById('aiFab').classList.toggle('hidden', show || tabBar.selectedTab === 'ai');
+  if (!show) return;
+
+  const tz = appState.current.timezone;
+  const index = appState.forecast.list.findIndex((item) => item.dt === selectedDt);
+  const item = appState.forecast.list[index];
+  const rainMm = (item.rain && item.rain['3h']) || 0;
+  const wind = item.wind || {};
+
+  card.innerHTML = `
+    <button class="sel-close" aria-label="Clear the selected time"><ion-icon name="close"></ion-icon></button>
+    <div class="sel-top">
+      <img src="https://openweathermap.org/img/wn/${item.weather[0].icon}@2x.png" alt="${item.weather[0].description}" />
+      <div class="sel-when">
+        <div class="sel-label">Selected time · forecast</div>
+        <div class="sel-time">${formatLocalDay(item.dt, tz)}, ${formatLocalHour(item.dt, tz)}</div>
+        <div class="sel-desc">${item.weather[0].description}</div>
+      </div>
+      <div class="sel-temp">${Math.round(item.main.temp)}°<small>Feels ${Math.round(item.main.feels_like)}°</small></div>
+    </div>
+    <div class="sel-stats">
+      <span><ion-icon name="umbrella"></ion-icon>${Math.round((item.pop || 0) * 100)}%</span>
+      <span><ion-icon name="rainy"></ion-icon>${rainMm} mm</span>
+      <span><ion-icon name="flag"></ion-icon>${(wind.speed ?? 0).toFixed(1)} m/s${wind.deg !== undefined ? ' ' + degreesToCompass(wind.deg) : ''}</span>
+      <span><ion-icon name="water"></ion-icon>${item.main.humidity}%</span>
+    </div>
+    <div class="sel-actions">
+      <ion-button class="sel-details" fill="outline" size="small"><ion-icon slot="start" name="list"></ion-icon>Details</ion-button>
+      <ion-button class="sel-ask" size="small"><ion-icon slot="start" name="sparkles"></ion-icon>Ask AI</ion-button>
+    </div>
+  `;
+  card.querySelector('.sel-close').addEventListener('click', clearForecastSelection);
+  card.querySelector('.sel-details').addEventListener('click', () => openDetail(index));
+  card.querySelector('.sel-ask').addEventListener('click', () => {
+    openAiPopup();
+    askAssistant(`What is the forecast for ${formatLocalDay(item.dt, tz)} at ${formatLocalHour(item.dt, tz)}?`);
   });
 }
