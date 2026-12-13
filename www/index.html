@@ -219,6 +219,13 @@
           <span>No weather data yet. Search for a town or city first.</span>
         </div>
 
+        <!-- Clear the conversation -->
+        <div class="chat-tools">
+          <button id="clearChatBtn" class="clear-chat-btn" type="button">
+            <ion-icon name="trash-outline"></ion-icon> Clear chat
+          </button>
+        </div>
+
         <!-- Answer area: questions and answers appear here -->
         <div id="chatLog" class="chat-log">
           <div class="bubble ai intro">
@@ -241,6 +248,9 @@
             <div id="aiPopupTitle" class="ai-popup-title">AI weather assistant</div>
             <div id="aiPopupSub" class="ai-popup-sub">Search for a place first</div>
           </div>
+          <ion-button id="aiPopupClear" fill="clear" class="ai-popup-btn" aria-label="Clear chat">
+            <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+          </ion-button>
           <ion-button id="aiPopupExpand" fill="clear" class="ai-popup-btn" aria-label="Open the full Assistant page">
             <ion-icon slot="icon-only" name="expand-outline"></ion-icon>
           </ion-button>

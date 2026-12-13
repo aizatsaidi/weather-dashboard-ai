@@ -1238,7 +1238,8 @@ async function askAssistant(rawQuestion) {
     thinking.remove();
     if (error.name === 'AbortError') {
       // The user tapped Stop: nothing is saved, the question can be asked again
-      addBubble('note', 'Stopped.');
+      // (no note if the chat was cleared, because the thinking bubble is gone)
+      if (thinking.isConnected) addBubble('note', 'Stopped.');
     } else {
       addBubble('error', error.message);
     }
@@ -1247,6 +1248,23 @@ async function askAssistant(rawQuestion) {
     stopController = null;
     thinkingBubble = null;
     setAskButton('send');
+  }
+}
+
+// ---------- Clear chat ----------
+// Removes all questions and answers (keeps the welcome message) and makes
+// the AI forget the conversation. The searched place is kept.
+document.getElementById('clearChatBtn').addEventListener('click', clearChat);
+document.getElementById('aiPopupClear').addEventListener('click', clearChat);
+
+function clearChat() {
+  if (isAsking) stopAssistant();   // cancel an answer that is still loading
+  chatHistory = [];
+  chatLog.querySelectorAll('.bubble:not(.intro)').forEach((bubble) => bubble.remove());
+  questionInput.value = '';
+  if (appState.current) {
+    addBubble('note', 'Chat cleared. Still using weather data for ' +
+      appState.current.name + ', ' + appState.current.sys.country);
   }
 }
 
@@ -1493,7 +1511,7 @@ function closeAiPopup(fromBackButton = false) {
   popupOpen = false;
 
   // Put the chat and question box back on the Assistant page
-  aiContext.after(chatLog);
+  document.querySelector('#view-ai .chat-tools').after(chatLog);   // back under the Clear chat button
   document.querySelector('ion-footer').prepend(askBar);
   askBar.classList.toggle('hidden', tabBar.selectedTab !== 'ai');
 
