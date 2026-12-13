@@ -20,3 +20,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# Submission copy (contains API keys and the APK)
+submission/
