@@ -27,6 +27,7 @@ const appState = {
 // The Chart.js charts currently on screen (destroyed before drawing new ones)
 let tempChart = null;
 let rainChart = null;
+let windChart = null;
 
 // ---------- Run handleSearch() when Search is tapped ----------
 searchBtn.addEventListener('click', handleSearch);
@@ -77,6 +78,7 @@ function showTab(tabName) {
   if (tabName === 'forecast') {
     if (tempChart) tempChart.resize();
     if (rainChart) rainChart.resize();
+    if (windChart) windChart.resize();
   }
 }
 
@@ -398,50 +400,92 @@ function buildHourly() {
   const icon = (code) => `https://openweathermap.org/img/wn/${code}@2x.png`;
 
   let html = `
-    <div class="hour first">
+    <button class="hour first" data-index="-1" aria-label="Details for now">
       <div class="hour-time">Now</div>
       <img src="${icon(current.weather[0].icon)}" alt="${current.weather[0].description}" />
       <div class="hour-temp">${Math.round(current.main.temp)}°</div>
       <div class="hour-rain"></div>
-    </div>
+    </button>
   `;
 
-  appState.forecast.list.slice(0, 8).forEach((item) => {
+  appState.forecast.list.slice(0, 8).forEach((item, index) => {
     const rainChance = Math.round((item.pop || 0) * 100);
     html += `
-      <div class="hour">
+      <button class="hour" data-index="${index}" aria-label="Details for ${formatLocalHour(item.dt, tz)}">
         <div class="hour-time">${formatLocalHour(item.dt, tz)}</div>
         <img src="${icon(item.weather[0].icon)}" alt="${item.weather[0].description}" />
         <div class="hour-temp">${Math.round(item.main.temp)}°</div>
         <div class="hour-rain">${rainChance > 0 ? '💧' + rainChance + '%' : ''}</div>
-      </div>
+      </button>
     `;
   });
   return html;
 }
 
-// ---------- Sun's path: an arc from sunrise to sunset with the sun's position now ----------
+// ---------- Sun's path: an arc from sunrise (east) to sunset (west) ----------
+// The part already travelled is solid, the part still to come is dashed,
+// and small arrows show the direction the sun moves.
 function buildSunArc(data) {
   const { sunrise, sunset } = data.sys;
   const now = data.dt;
   const isDay = now >= sunrise && now <= sunset;
   const t = Math.min(1, Math.max(0, (now - sunrise) / (sunset - sunrise)));   // 0 = sunrise, 1 = sunset
-  const angle = Math.PI * (1 - t);
-  const x = 150 + 135 * Math.cos(angle);
-  const y = 70 - 60 * Math.sin(angle);
+
+  // A point on the arc for a fraction f (0–1) of the day
+  const point = (f) => {
+    const angle = Math.PI * (1 - f);
+    return { x: 150 + 135 * Math.cos(angle), y: 70 - 60 * Math.sin(angle), angle };
+  };
+  // A small arrow at fraction f, turned to follow the arc
+  const arrow = (f) => {
+    const p = point(f);
+    const rotate = Math.atan2(60 * Math.cos(p.angle), 135 * Math.sin(p.angle)) * 180 / Math.PI;
+    return `<path d="M-5 -5 L4 0 L-5 5" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${rotate.toFixed(1)})"
+                  fill="none" stroke="#fcd34d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />`;
+  };
+
+  const sun = point(t);
+  const startPoint = point(0);
+
+  // A short sentence about the daylight
+  let caption;
+  if (now < sunrise) {
+    caption = `Sunrise in ${formatDuration(sunrise - now)}`;
+  } else if (isDay) {
+    caption = `${formatDuration(sunset - now)} of daylight left`;
+  } else {
+    caption = 'The sun has set';
+  }
 
   return `
     <div class="sun-arc">
-      <svg viewBox="0 0 300 76" aria-label="${isDay ? 'Position of the sun now' : 'The sun has set'}">
+      <svg viewBox="0 0 300 92" aria-label="Sun's path from sunrise in the east to sunset in the west. ${caption}">
         <line x1="5" y1="70" x2="295" y2="70" stroke="rgba(255,255,255,0.3)" stroke-width="2" />
-        <path d="M15 70 A135 60 0 0 1 285 70" fill="none" stroke="#fcd34d" stroke-width="3" stroke-dasharray="6 6" />
+        <!-- The whole path (dashed) -->
+        <path d="M15 70 A135 60 0 0 1 285 70" fill="none" stroke="rgba(252,211,77,0.55)" stroke-width="3" stroke-dasharray="6 6" />
+        <!-- The part already travelled today (solid) -->
+        ${isDay ? `<path d="M${startPoint.x} 70 A135 60 0 0 1 ${sun.x.toFixed(1)} ${sun.y.toFixed(1)}" fill="none" stroke="#fcd34d" stroke-width="3.5" stroke-linecap="round" />` : ''}
+        <!-- Direction arrows -->
+        ${arrow(0.22)}${arrow(0.78)}
+        <!-- East / West -->
+        <text x="15" y="86" text-anchor="middle" font-size="11" font-weight="700" fill="rgba(255,255,255,0.7)">East</text>
+        <text x="285" y="86" text-anchor="middle" font-size="11" font-weight="700" fill="rgba(255,255,255,0.7)">West</text>
+        <text x="150" y="86" text-anchor="middle" font-size="12" font-weight="700" fill="#fde68a">${caption}</text>
         ${isDay
-          ? `<circle cx="${x}" cy="${y}" r="13" fill="#fbbf24" opacity="0.3" />
-             <circle cx="${x}" cy="${y}" r="8" fill="#f59e0b" />`
-          : `<text x="150" y="40" text-anchor="middle" font-size="13" fill="rgba(255,255,255,0.75)">The sun has set</text>`}
+          ? `<circle cx="${sun.x.toFixed(1)}" cy="${sun.y.toFixed(1)}" r="13" fill="#fbbf24" opacity="0.3" />
+             <circle cx="${sun.x.toFixed(1)}" cy="${sun.y.toFixed(1)}" r="8" fill="#f59e0b" />`
+          : ''}
       </svg>
     </div>
   `;
+}
+
+// 15720 seconds -> "4h 22m"
+function formatDuration(seconds) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.round((seconds % 3600) / 60);
+  if (hours === 0) return `${minutes}m`;
+  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
 }
 
 // ---------- Sky theme for the whole app ----------
@@ -508,9 +552,9 @@ function showForecast() {
   const first = list[0];
   const last = list[list.length - 1];
 
-  // 2. Build the Forecast tab layout (day selector + 2 charts + day list)
+  // 2. Build the Forecast tab layout
   const dayButtons = dayNames.map((day) =>
-    `<ion-segment-button value="${day}"><ion-label>${day.split(' ').slice(0, 2).join(' ')}</ion-label></ion-segment-button>`
+    `<ion-segment-button value="${day}"><ion-label>${shortDay(day)}</ion-label></ion-segment-button>`
   ).join('');
 
   forecastArea.innerHTML = `
@@ -520,6 +564,8 @@ function showForecast() {
          to ${formatLocalDay(last.dt, tz)} ${formatLocalHour(last.dt, tz)} (${formatUtcOffset(tz)})</p>
     </div>
 
+    <div class="fc-highlights">${buildHighlights(list, tz)}</div>
+
     <ion-segment id="daySelector" value="all" scrollable="true">
       <ion-segment-button value="all"><ion-label>All 5 days</ion-label></ion-segment-button>
       ${dayButtons}
@@ -527,149 +573,431 @@ function showForecast() {
 
     <div class="fc-grid">
       <div class="chart-card fc-temp">
-        <div class="chart-title"><ion-icon name="thermometer-outline"></ion-icon> Temperature (°C)</div>
-        <div class="chart-box"><canvas id="tempCanvas"></canvas></div>
+        <div class="chart-head">
+          <div class="chart-title"><ion-icon name="thermometer"></ion-icon> Temperature</div>
+          <div class="chart-legend">
+            <span><i class="lg-temp"></i>Temperature</span>
+            <span><i class="lg-feels"></i>Feels like</span>
+            <span><i class="lg-night"></i>Night</span>
+          </div>
+        </div>
+        <div class="chart-box tall"><canvas id="tempCanvas"></canvas></div>
       </div>
 
-      <div class="fc-rain">
-        <div class="chart-card">
-          <div class="chart-title"><ion-icon name="umbrella-outline"></ion-icon> Chance of rain (%)</div>
-          <div class="chart-box short"><canvas id="rainCanvas"></canvas></div>
+      <div class="chart-card fc-rain">
+        <div class="chart-head">
+          <div class="chart-title"><ion-icon name="umbrella"></ion-icon> Rain</div>
+          <div class="chart-legend">
+            <span><i class="lg-pop"></i>Chance (%)</span>
+            <span><i class="lg-mm"></i>Amount (mm)</span>
+          </div>
         </div>
-        <p class="scroll-hint"><ion-icon name="hand-left-outline"></ion-icon> Tap a day above for a closer look, or tap the chart for exact values</p>
+        <div class="chart-box"><canvas id="rainCanvas"></canvas></div>
+      </div>
+
+      <div class="chart-card fc-wind">
+        <div class="chart-head">
+          <div class="chart-title"><ion-icon name="flag"></ion-icon> Wind</div>
+          <div class="chart-legend">
+            <span><i class="lg-wind"></i>Speed</span>
+            <span><i class="lg-gust"></i>Gusts</span>
+          </div>
+        </div>
+        <div class="chart-box"><canvas id="windCanvas"></canvas></div>
       </div>
 
       <div class="fc-days">
-        <h3 class="section-title">Day by day</h3>
+        <h3 class="section-title">Day by day <small>Tap a day to zoom in</small></h3>
         <div class="day-list">${buildDaySummary(list, tz)}</div>
       </div>
     </div>
+    <p class="scroll-hint"><ion-icon name="hand-left-outline"></ion-icon> Tap or hover on a chart to see exact values</p>
   `;
 
   // 3. Remove the old charts (from the previous search) before drawing new ones
-  if (tempChart) tempChart.destroy();
-  if (rainChart) rainChart.destroy();
+  [tempChart, rainChart, windChart].forEach((chart) => { if (chart) chart.destroy(); });
 
-  // 4. Create the charts (empty for now; drawForecastCharts fills them)
+  // 4. Temperature: colour-changing line, night shading, icons and high/low labels
   tempChart = new Chart(document.getElementById('tempCanvas'), {
     type: 'line',
     data: {
       labels: [],
       datasets: [
         {
-          label: 'Temperature (°C)',
+          label: 'Temperature',
           data: [],
-          borderColor: '#2563eb',
-          backgroundColor: 'rgba(37, 99, 235, 0.12)',
-          fill: true,
-          tension: 0.35,
-          pointRadius: 2
+          borderColor: (ctx) => verticalGradient(ctx.chart, ['#38bdf8', '#fde047', '#fb923c']),
+          backgroundColor: (ctx) => verticalGradient(ctx.chart, ['rgba(56,189,248,0)', 'rgba(253,224,71,0.18)', 'rgba(251,146,60,0.38)']),
+          borderWidth: 3,
+          fill: 'origin',
+          tension: 0.4,
+          pointRadius: 0,
+          pointHoverRadius: 6,
+          pointHoverBackgroundColor: '#ffffff',
+          pointHoverBorderWidth: 3
         },
         {
-          label: 'Feels like (°C)',
+          label: 'Feels like',
           data: [],
-          borderColor: '#f59e0b',
-          borderDash: [5, 4],
+          borderColor: 'rgba(255, 255, 255, 0.55)',
+          borderDash: [5, 5],
+          borderWidth: 1.5,
           fill: false,
-          tension: 0.35,
-          pointRadius: 0
+          tension: 0.4,
+          pointRadius: 0,
+          pointHoverRadius: 4
         }
       ]
     },
-    options: chartOptions('°C')
+    options: chartOptions('°C', { topPadding: 40 }),
+    plugins: [nightShading, dayDividers, weatherIcons, highLowLabels]
   });
 
+  // 5. Rain: bars for the chance of rain + a line for the amount in mm
   rainChart = new Chart(document.getElementById('rainCanvas'), {
-    type: 'bar',
     data: {
       labels: [],
-      datasets: [{
-        label: 'Chance of rain (%)',
-        data: [],
-        backgroundColor: 'rgba(56, 189, 248, 0.75)',
-        borderRadius: 3
-      }]
+      datasets: [
+        {
+          type: 'bar',
+          label: 'Chance of rain',
+          data: [],
+          // Deeper blue when rain is more likely
+          backgroundColor: (ctx) => `rgba(56, 189, 248, ${0.25 + (ctx.raw || 0) / 100 * 0.75})`,
+          borderRadius: 6,
+          borderSkipped: false,
+          yAxisID: 'y'
+        },
+        {
+          type: 'line',
+          label: 'Rain amount',
+          data: [],
+          borderColor: '#a5f3fc',
+          backgroundColor: '#a5f3fc',
+          borderWidth: 2,
+          tension: 0.4,
+          pointRadius: 0,
+          pointHoverRadius: 5,
+          yAxisID: 'mm'
+        }
+      ]
     },
-    options: chartOptions('%', 100)
+    options: chartOptions('%', { yMax: 100, secondUnit: 'mm' }),
+    plugins: [nightShading, dayDividers]
   });
 
-  // 5. Show all 5 days first, and redraw when another day is tapped
+  // 6. Wind: speed (filled) and gusts (dashed)
+  windChart = new Chart(document.getElementById('windCanvas'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: 'Wind speed',
+          data: [],
+          borderColor: '#5eead4',
+          backgroundColor: (ctx) => verticalGradient(ctx.chart, ['rgba(94,234,212,0)', 'rgba(94,234,212,0.35)']),
+          borderWidth: 2.5,
+          fill: 'origin',
+          tension: 0.4,
+          pointRadius: 0,
+          pointHoverRadius: 5
+        },
+        {
+          label: 'Gusts',
+          data: [],
+          borderColor: 'rgba(204, 251, 241, 0.6)',
+          borderDash: [4, 4],
+          borderWidth: 1.5,
+          fill: false,
+          tension: 0.4,
+          pointRadius: 0,
+          pointHoverRadius: 4
+        }
+      ]
+    },
+    options: chartOptions('m/s', { beginAtZero: true }),
+    plugins: [nightShading, dayDividers]
+  });
+
+  // 7. Show all 5 days first, and redraw when another day is chosen
   drawForecastCharts('all');
   document.getElementById('daySelector').addEventListener('ionChange', (event) => {
     drawForecastCharts(event.detail.value);
   });
+
+  // Tapping a row in "Day by day" zooms the charts into that day
+  forecastArea.querySelectorAll('.day-row').forEach((row) => {
+    row.addEventListener('click', () => {
+      document.getElementById('daySelector').value = row.dataset.day;
+      drawForecastCharts(row.dataset.day);
+      document.getElementById('mainContent').scrollToTop(400);
+    });
+  });
 }
 
-// Fill both charts with either all records ("all") or one day's records
+// Fill all three charts with either all records ("all") or one day's records
 function drawForecastCharts(selectedDay) {
   const tz = appState.current.timezone;
   const records = selectedDay === 'all'
     ? appState.forecast.list
     : appState.forecast.list.filter((item) => formatLocalDay(item.dt, tz) === selectedDay);
 
-  let previousDay = '';
-  const labels = records.map((item) => {
+  // How many time slots each day has (the first day is often only partly left)
+  const slotsPerDay = {};
+  records.forEach((item) => {
     const day = formatLocalDay(item.dt, tz);
-    const time = formatLocalHour(item.dt, tz);
+    slotsPerDay[day] = (slotsPerDay[day] || 0) + 1;
+  });
+
+  let previousDay = '';
+  const labels = records.map((item, i) => {
+    const day = formatLocalDay(item.dt, tz);
     let label;
-    if (selectedDay === 'all') {
-      // All days: show the day name where each new day starts
-      label = day !== previousDay ? day.split(' ').slice(0, 2).join(' ') : '';
+    if (selectedDay !== 'all') {
+      label = formatLocalHour(item.dt, tz);          // one day: every 3-hour time
+    } else if (day !== previousDay) {
+      // all days: the day name where each new day starts
+      // (skip a short first day, or its name would overlap the next one)
+      // On narrow phone screens show only the weekday ("Sat") so the names don't touch
+      const name = tempChart.width < 600 ? day.split(' ')[0] : shortDay(day);
+      label = i === 0 && slotsPerDay[day] < 3 ? '' : name;
     } else {
-      // One day: show every 3-hour time
-      label = time;
+      label = '';
     }
     previousDay = day;
     return label;
   });
 
-  // Keep the matching records so tooltips can show the full date and time
-  tempChart.$records = records;
-  rainChart.$records = records;
+  const oneDay = selectedDay !== 'all';
+  [tempChart, rainChart, windChart].forEach((chart) => {
+    chart.$records = records;   // so the tooltips and extra drawings know the times
+    chart.$oneDay = oneDay;
+    chart.data.labels = labels;
+  });
 
-  tempChart.data.labels = labels;
-  tempChart.data.datasets[0].data = records.map((item) => Math.round(item.main.temp * 10) / 10);
-  tempChart.data.datasets[1].data = records.map((item) => Math.round(item.main.feels_like * 10) / 10);
-  tempChart.data.datasets[0].pointRadius = selectedDay === 'all' ? 2 : 4;
-  tempChart.update();
+  tempChart.data.datasets[0].data = records.map((item) => round1(item.main.temp));
+  tempChart.data.datasets[1].data = records.map((item) => round1(item.main.feels_like));
+  tempChart.data.datasets[0].pointRadius = oneDay ? 4 : 0;
+  tempChart.data.datasets[0].pointBackgroundColor = '#ffffff';
 
-  rainChart.data.labels = labels;
-  // pop = probability of precipitation, from 0 to 1, so multiply by 100 for %
+  // pop = probability of precipitation (0 to 1), rain['3h'] = expected mm in those 3 hours
   rainChart.data.datasets[0].data = records.map((item) => Math.round((item.pop || 0) * 100));
-  rainChart.update();
+  rainChart.data.datasets[1].data = records.map((item) => (item.rain && item.rain['3h']) || 0);
+
+  windChart.data.datasets[0].data = records.map((item) => round1((item.wind && item.wind.speed) || 0));
+  windChart.data.datasets[1].data = records.map((item) => round1((item.wind && (item.wind.gust || item.wind.speed)) || 0));
+
+  [tempChart, rainChart, windChart].forEach((chart) => chart.update());
 }
 
-// Shared Chart.js settings for both charts
-function chartOptions(unit, yMax) {
-  return {
+// Shared Chart.js settings (white text for the glass cards)
+function chartOptions(unit, extra = {}) {
+  const tickColor = 'rgba(255, 255, 255, 0.7)';
+  const options = {
     responsive: true,
     maintainAspectRatio: false,   // use the height set in CSS
+    animation: { duration: 700, easing: 'easeOutQuart' },
     interaction: { mode: 'index', intersect: false },
+    layout: { padding: { top: extra.topPadding || 8, right: 4 } },
     plugins: {
-      legend: { position: 'top', align: 'start', labels: { boxWidth: 12, font: { size: 12 } } },
+      legend: { display: false },   // our own legend is shown above each chart
       tooltip: {
+        backgroundColor: 'rgba(15, 23, 42, 0.92)',
+        borderColor: 'rgba(255, 255, 255, 0.15)',
+        borderWidth: 1,
+        cornerRadius: 12,
+        padding: 10,
+        titleFont: { size: 13, weight: '700' },
+        bodyFont: { size: 13 },
+        boxPadding: 4,
         callbacks: {
-          // Tooltip title: full date and time, e.g. "Sat 12 Dec, 3 PM"
+          // Tooltip title: full date and time, e.g. "Sat 12 Dec, 3 PM" + the weather description
           title: (items) => {
             const tz = appState.current.timezone;
             const item = items[0].chart.$records[items[0].dataIndex];
-            return formatLocalDay(item.dt, tz) + ', ' + formatLocalHour(item.dt, tz);
+            return `${formatLocalDay(item.dt, tz)}, ${formatLocalHour(item.dt, tz)} · ${item.weather[0].description}`;
           },
-          label: (ctx) => ` ${ctx.dataset.label.split(' (')[0]}: ${ctx.parsed.y}${unit}`
+          label: (ctx) => {
+            const u = ctx.dataset.yAxisID === 'mm' ? 'mm' : unit;
+            return ` ${ctx.dataset.label}: ${ctx.parsed.y}${u === '%' ? '%' : ' ' + u}`;
+          }
         }
       }
     },
     scales: {
       x: {
         grid: { display: false },
-        ticks: { autoSkip: false, maxRotation: 0, font: { size: 11 } }
+        border: { display: false },
+        ticks: { autoSkip: false, maxRotation: 0, color: tickColor, font: { size: 11, weight: '600' } }
       },
-      y: { beginAtZero: unit === '%', max: yMax, ticks: { callback: (value) => value + unit } }
+      y: {
+        beginAtZero: unit === '%' || !!extra.beginAtZero,
+        max: extra.yMax,
+        grace: unit === '°C' ? '12%' : 0,
+        border: { display: false },
+        grid: { color: 'rgba(255, 255, 255, 0.08)' },
+        ticks: { color: tickColor, font: { size: 11 }, maxTicksLimit: 6, callback: (value) => value + (unit === '%' ? '%' : unit === '°C' ? '°' : '') }
+      }
     }
   };
+  // Rain chart: a second axis on the right for millimetres
+  if (extra.secondUnit) {
+    options.scales.mm = {
+      position: 'right', beginAtZero: true, suggestedMax: 4,
+      border: { display: false },
+      grid: { display: false },
+      ticks: { color: 'rgba(165, 243, 252, 0.8)', font: { size: 11 }, maxTicksLimit: 5, callback: (value) => value + ' mm' }
+    };
+  }
+  return options;
 }
 
-// One row per day: lowest and highest temperature, and the highest chance of rain
+// ---------- Small drawing helpers for the charts ----------
+
+// A colour gradient from the bottom of the chart to the top
+function verticalGradient(chart, colors) {
+  const { ctx, chartArea } = chart;
+  if (!chartArea) return colors[colors.length - 1];   // first draw, size not known yet
+  const gradient = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top);
+  colors.forEach((color, i) => gradient.addColorStop(i / (colors.length - 1), color));
+  return gradient;
+}
+
+// Is this forecast at night? OpenWeatherMap marks it with sys.pod = "n" (or an icon ending in "n")
+function isNight(item) {
+  return (item.sys && item.sys.pod === 'n') || item.weather[0].icon.endsWith('n');
+}
+
+// Shade the night-time parts of a chart
+const nightShading = {
+  id: 'nightShading',
+  beforeDatasetsDraw(chart) {
+    const records = chart.$records;
+    if (!records) return;
+    const { ctx, chartArea, scales } = chart;
+    const step = records.length > 1 ? scales.x.getPixelForValue(1) - scales.x.getPixelForValue(0) : chartArea.width;
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.28)';
+    records.forEach((item, i) => {
+      if (!isNight(item)) return;
+      const x = scales.x.getPixelForValue(i);
+      const left = Math.max(chartArea.left, x - step / 2);
+      const right = Math.min(chartArea.right, x + step / 2);
+      ctx.fillRect(left, chartArea.top, right - left, chartArea.height);
+    });
+    ctx.restore();
+  }
+};
+
+// Thin dashed line where each new day starts (All 5 days view)
+const dayDividers = {
+  id: 'dayDividers',
+  beforeDatasetsDraw(chart) {
+    if (chart.$oneDay || !chart.$records) return;
+    const { ctx, chartArea, scales } = chart;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.setLineDash([3, 4]);
+    chart.data.labels.forEach((label, i) => {
+      if (!label || i === 0) return;
+      const x = scales.x.getPixelForValue(i);
+      ctx.beginPath();
+      ctx.moveTo(x, chartArea.top);
+      ctx.lineTo(x, chartArea.bottom);
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+};
+
+// Weather icons along the top of the temperature chart
+const iconCache = {};
+function weatherIconImage(code, chart) {
+  if (!iconCache[code]) {
+    const img = new Image();
+    img.onload = () => { if (tempChart) tempChart.draw(); };   // redraw once the picture arrives
+    img.src = `https://openweathermap.org/img/wn/${code}@2x.png`;
+    iconCache[code] = img;
+  }
+  return iconCache[code];
+}
+const weatherIcons = {
+  id: 'weatherIcons',
+  afterDatasetsDraw(chart) {
+    const records = chart.$records;
+    if (!records) return;
+    const { ctx, chartArea, scales } = chart;
+    const every = chart.$oneDay ? 1 : 4;          // one day: every slot; all days: every 12 hours
+    const size = chart.$oneDay ? 36 : 30;
+    records.forEach((item, i) => {
+      if (i % every !== 0) return;
+      const img = weatherIconImage(item.weather[0].icon, chart);
+      if (!img.complete || !img.naturalWidth) return;
+      const x = scales.x.getPixelForValue(i);
+      ctx.drawImage(img, x - size / 2, chartArea.top - size - 2, size, size);
+    });
+  }
+};
+
+// Label the highest and lowest temperature on the chart
+const highLowLabels = {
+  id: 'highLowLabels',
+  afterDatasetsDraw(chart) {
+    const data = chart.data.datasets[0].data;
+    if (!data.length) return;
+    const meta = chart.getDatasetMeta(0);
+    const maxI = data.indexOf(Math.max(...data));
+    const minI = data.indexOf(Math.min(...data));
+    const { ctx } = chart;
+    const pill = (i, text, color, above) => {
+      const point = meta.data[i];
+      if (!point) return;
+      ctx.save();
+      ctx.font = '700 12px "Segoe UI", Roboto, sans-serif';
+      const w = ctx.measureText(text).width + 14;
+      const h = 20;
+      const x = Math.min(Math.max(point.x - w / 2, chart.chartArea.left), chart.chartArea.right - w);
+      const y = above ? point.y - h - 8 : point.y + 8;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 10);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(text, x + 7, y + 14);
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+    };
+    pill(maxI, `High ${Math.round(data[maxI])}°`, '#fdba74', true);
+    pill(minI, `Low ${Math.round(data[minI])}°`, '#7dd3fc', false);
+  }
+};
+
+// ---------- Forecast highlights (warmest, coolest, rainiest, windiest) ----------
+function buildHighlights(list, tz) {
+  const pick = (better) => list.reduce((a, b) => (better(b, a) ? b : a));
+  const warmest = pick((b, a) => b.main.temp > a.main.temp);
+  const coolest = pick((b, a) => b.main.temp < a.main.temp);
+  const rainiest = pick((b, a) => (b.pop || 0) > (a.pop || 0));
+  const windiest = pick((b, a) => ((b.wind && b.wind.speed) || 0) > ((a.wind && a.wind.speed) || 0));
+  const when = (item) => `${shortDay(formatLocalDay(item.dt, tz))}, ${formatLocalHour(item.dt, tz)}`;
+
+  const chip = (cls, icon, label, value, item) => `
+    <div class="hl ${cls}">
+      <ion-icon name="${icon}"></ion-icon>
+      <div><div class="hl-label">${label}</div><div class="hl-value">${value}</div><div class="hl-when">${when(item)}</div></div>
+    </div>`;
+
+  return chip('hl-warm', 'sunny', 'Warmest', `${Math.round(warmest.main.temp)}°C`, warmest) +
+         chip('hl-cool', 'snow', 'Coolest', `${Math.round(coolest.main.temp)}°C`, coolest) +
+         chip('hl-rain', 'umbrella', 'Rainiest', `${Math.round((rainiest.pop || 0) * 100)}%`, rainiest) +
+         chip('hl-wind', 'flag', 'Windiest', `${round1((windiest.wind && windiest.wind.speed) || 0)} m/s`, windiest);
+}
+
+// ---------- Day by day: one row per day with a temperature range bar ----------
 function buildDaySummary(list, tz) {
   const days = {};
   list.forEach((item) => {
@@ -685,18 +1013,35 @@ function buildDaySummary(list, tz) {
     }
   });
 
+  // The range bars share one scale: the coolest to the warmest temperature of all 5 days
+  const allMin = Math.min(...Object.values(days).map((d) => d.min));
+  const allMax = Math.max(...Object.values(days).map((d) => d.max));
+  const span = Math.max(1, allMax - allMin);
+
   return Object.keys(days).map((day) => {
     const d = days[day];
+    const left = ((d.min - allMin) / span) * 100;
+    const width = Math.max(6, ((d.max - d.min) / span) * 100);
     return `
-      <div class="day-row">
-        <div class="day-name">${day}</div>
-        <img src="https://openweathermap.org/img/wn/${d.icon}.png" alt="${d.desc}" />
-        <div class="day-desc">${d.desc}</div>
-        <div class="day-rain"><ion-icon name="water"></ion-icon>${Math.round(d.rain * 100)}%</div>
-        <div class="day-temp"><strong>${Math.round(d.max)}°</strong> / ${Math.round(d.min)}°</div>
-      </div>
+      <button class="day-row" data-day="${day}" aria-label="Show ${day} on the charts">
+        <div class="day-name">${shortDay(day)}</div>
+        <img src="https://openweathermap.org/img/wn/${d.icon}@2x.png" alt="${d.desc}" />
+        <div class="day-rain">${d.rain >= 0.1 ? '<ion-icon name="water"></ion-icon>' + Math.round(d.rain * 100) + '%' : ''}</div>
+        <div class="day-min">${Math.round(d.min)}°</div>
+        <div class="day-range"><span style="left:${left}%; width:${width}%"></span></div>
+        <div class="day-max">${Math.round(d.max)}°</div>
+      </button>
     `;
   }).join('');
+}
+
+// "Sat 12 Dec" -> "Sat 12"
+function shortDay(day) {
+  return day.split(' ').slice(0, 2).join(' ');
+}
+
+function round1(value) {
+  return Math.round(value * 10) / 10;
 }
 
 // ---------- Show a loading or error message in the result area ----------
@@ -1078,12 +1423,15 @@ document.getElementById('aiPopupExpand').addEventListener('click', () => {
 
 // Escape key closes the pop-up (desktop)
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && popupOpen) closeAiPopup();
+  if (event.key !== 'Escape') return;
+  if (detailOpen) closeDetail();
+  else if (popupOpen) closeAiPopup();
 });
 
 // Android Back button closes the pop-up instead of leaving the app
 window.addEventListener('popstate', () => {
-  if (popupOpen) closeAiPopup(true);
+  if (detailOpen) closeDetail(true);
+  else if (popupOpen) closeAiPopup(true);
 });
 
 function openAiPopup() {
@@ -1124,4 +1472,129 @@ function scrollChatToBottom() {
       document.getElementById('mainContent').scrollToBottom(300);
     }
   }, 50);
+}
+
+
+// =========================================================
+// Time-slot details (tap a card in the "Next 24 hours" strip)
+// index -1 = current weather ("Now"), 0–39 = the 3-hour forecasts
+// =========================================================
+const detailSheet = document.getElementById('detailSheet');
+const detailBody = document.getElementById('detailBody');
+let detailOpen = false;
+let detailIndex = -1;
+
+// One listener for all cards (the cards are re-created after each search)
+result.addEventListener('click', (event) => {
+  const card = event.target.closest('.hour');
+  if (card) openDetail(Number(card.dataset.index));
+});
+
+document.getElementById('detailClose').addEventListener('click', () => closeDetail());
+document.getElementById('detailBackdrop').addEventListener('click', () => closeDetail());
+
+function openDetail(index) {
+  detailIndex = index;
+  renderDetail();
+  if (detailOpen) return;
+  detailOpen = true;
+  detailSheet.classList.remove('hidden');
+  requestAnimationFrame(() => detailSheet.classList.add('open'));
+  history.pushState({ detail: true }, '');   // so the phone's Back button closes it
+}
+
+function closeDetail(fromBackButton = false) {
+  if (!detailOpen) return;
+  detailOpen = false;
+  detailSheet.classList.remove('open');
+  setTimeout(() => detailSheet.classList.add('hidden'), 250);
+  if (!fromBackButton) history.back();
+}
+
+// Fill the details panel for the chosen time slot
+function renderDetail() {
+  const tz = appState.current.timezone;
+  const list = appState.forecast.list;
+  const isNow = detailIndex === -1;
+  const item = isNow ? appState.current : list[detailIndex];
+  const condition = item.weather[0];
+
+  // Rain amount: current weather gives the last 1 hour, forecasts give the next 3 hours
+  const rainMm = isNow
+    ? (item.rain && item.rain['1h']) || 0
+    : (item.rain && item.rain['3h']) || 0;
+  const rainChance = isNow ? null : Math.round((item.pop || 0) * 100);
+  const wind = item.wind || {};
+  const gust = wind.gust ? ` · gusts ${wind.gust.toFixed(1)} m/s` : '';
+  const visibility = item.visibility !== undefined ? (item.visibility / 1000).toFixed(1) + ' km' : '—';
+  const when = `${formatLocalDay(item.dt, tz)} · ${isNow ? formatLocalTime(item.dt, tz) : formatLocalHour(item.dt, tz)}`;
+
+  const stat = (icon, label, value) => `
+    <div class="d-stat">
+      <ion-icon name="${icon}"></ion-icon>
+      <div><div class="d-label">${label}</div><div class="d-value">${value}</div></div>
+    </div>`;
+
+  detailBody.innerHTML = `
+    <div class="d-top">
+      <span class="d-badge ${isNow ? 'now' : ''}">${isNow ? 'Current weather' : 'Forecast'}</span>
+      <div class="d-when">${when}</div>
+      <div class="d-place">${appState.current.name}, ${appState.current.sys.country} (${formatUtcOffset(tz)})</div>
+    </div>
+
+    <div class="d-hero">
+      <img src="https://openweathermap.org/img/wn/${condition.icon}@4x.png" alt="${condition.description}" />
+      <div>
+        <div class="d-temp">${Math.round(item.main.temp)}<span>°C</span></div>
+        <div class="d-desc">${condition.description}</div>
+        <div class="d-feels">Feels like ${Math.round(item.main.feels_like)}°C</div>
+      </div>
+    </div>
+
+    <div class="d-grid">
+      ${isNow
+        ? stat('umbrella-outline', 'Rain (last hour)', rainMm + ' mm')
+        : stat('umbrella-outline', 'Chance of rain', rainChance + '%')}
+      ${isNow
+        ? stat('cloud-outline', 'Cloud cover', item.clouds.all + '%')
+        : stat('rainy-outline', 'Rain (3 hours)', rainMm + ' mm')}
+      ${stat('water-outline', 'Humidity', item.main.humidity + '%')}
+      ${stat('flag-outline', 'Wind', (wind.speed ?? 0).toFixed(1) + ' m/s' + (wind.deg !== undefined ? ' ' + degreesToCompass(wind.deg) : '') + gust)}
+      ${stat('speedometer-outline', 'Pressure', (item.main.pressure ?? '—') + ' hPa')}
+      ${isNow
+        ? stat('eye-outline', 'Visibility', visibility)
+        : stat('cloud-outline', 'Cloud cover', (item.clouds ? item.clouds.all : '—') + '%')}
+      ${isNow ? '' : stat('eye-outline', 'Visibility', visibility)}
+      ${stat('swap-vertical-outline', 'Low / High', Math.round(item.main.temp_min) + '° / ' + Math.round(item.main.temp_max) + '°')}
+    </div>
+
+    <div class="d-nav">
+      <ion-button id="detailPrev" fill="clear" ${detailIndex <= -1 ? 'disabled' : ''}>
+        <ion-icon slot="start" name="chevron-back"></ion-icon>Earlier
+      </ion-button>
+      <span class="d-count">${isNow ? 'Now' : (detailIndex + 1) + ' of ' + list.length}</span>
+      <ion-button id="detailNext" fill="clear" ${detailIndex >= list.length - 1 ? 'disabled' : ''}>
+        Later<ion-icon slot="end" name="chevron-forward"></ion-icon>
+      </ion-button>
+    </div>
+
+    <ion-button id="detailAsk" expand="block" class="d-ask">
+      <ion-icon slot="start" name="sparkles"></ion-icon>Ask AI about this time
+    </ion-button>
+  `;
+
+  document.getElementById('detailPrev').addEventListener('click', () => { detailIndex--; renderDetail(); });
+  document.getElementById('detailNext').addEventListener('click', () => { detailIndex++; renderDetail(); });
+  document.getElementById('detailAsk').addEventListener('click', () => {
+    const question = isNow
+      ? "What's the weather like right now?"
+      : `What is the forecast for ${formatLocalDay(item.dt, tz)} at ${formatLocalHour(item.dt, tz)}?`;
+    closeDetail();
+    setTimeout(() => { openAiPopup(); askAssistant(question); }, 300);
+  });
+
+  // Highlight the matching card in the strip (only the first 9 are shown there)
+  document.querySelectorAll('.hour').forEach((card) => {
+    card.classList.toggle('selected', Number(card.dataset.index) === detailIndex);
+  });
 }

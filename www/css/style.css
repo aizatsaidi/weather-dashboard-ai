@@ -276,6 +276,12 @@ body.sky-night .sky-particles {
 .hour-rain { font-size: 11px; font-weight: 700; color: #7dd3fc; min-height: 14px; }
 .hour.first .hour-rain { color: #0369a1; }
 
+/* Strip cards are buttons: show they can be tapped */
+.hour { font: inherit; cursor: pointer; transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease; }
+.hour:active { transform: scale(0.95); }
+.hour:hover { border-color: rgba(255, 255, 255, 0.7); }
+.hour.selected { border-color: var(--sun); box-shadow: 0 0 0 2px var(--sun); }
+
 /* ---------- Value tiles: glass on the sky, each with a small visual ---------- */
 .tile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .tile {
@@ -333,10 +339,12 @@ body.sky-night .sky-particles {
   box-shadow: 0 10px 24px rgba(2, 6, 23, 0.25);
   backdrop-filter: blur(14px); color: #ffffff;
 }
-.sun-arc { height: 74px; margin: 0 6px 12px; }
+.sun-arc { height: 92px; margin: 0 6px 12px; }
 .sun-arc svg { width: 100%; height: 100%; overflow: visible; display: block; }
 .sun-row { display: flex; align-items: center; }
 .sun-item { flex: 1; display: flex; align-items: center; gap: 12px; }
+/* Sunset sits on the right, under the "West" end of the path (mirror of sunrise) */
+.sun-item:last-child { flex-direction: row-reverse; text-align: right; }
 .sun-item ion-icon { font-size: 26px; padding: 8px; border-radius: 14px; }
 .sunrise-icon { color: #fbbf24; background: rgba(251, 191, 36, 0.18); }
 .sunset-icon { color: #c4b5fd; background: rgba(196, 181, 253, 0.18); }
@@ -359,40 +367,104 @@ body.sky-night .sky-particles {
 .forecast-header p { margin: 4px 0 0; font-size: 13px; color: rgba(255, 255, 255, 0.75); line-height: 1.4; }
 
 #daySelector {
-  margin-bottom: 12px; border-radius: 14px;
+  margin-bottom: 12px; padding: 4px; border-radius: 16px;
   --background: var(--glass-soft); border: 1px solid var(--glass-border);
 }
 #daySelector ion-segment-button {
-  --color: rgba(255, 255, 255, 0.85);
+  --color: rgba(255, 255, 255, 0.9);
   --color-checked: var(--brand-dark);
-  --indicator-color: #ffffff;
-  min-width: 72px; font-weight: 700; text-transform: none;
+  --indicator-color: transparent;     /* hide Ionic's thin underline */
+  --border-radius: 12px;
+  min-width: 72px; min-height: 40px;
+  font-weight: 700; text-transform: none; letter-spacing: 0;
+  border-radius: 12px;
+  transition: background 0.2s ease;
+}
+/* Selected day: white pill with dark text (easy to read on any sky) */
+#daySelector ion-segment-button.segment-button-checked {
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.2);
 }
 
+/* Forecast highlights: warmest, coolest, rainiest, windiest */
+.fc-highlights {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  margin-bottom: 14px;
+}
+.hl {
+  --accent: #fdba74;
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px; border-radius: 18px; color: #ffffff;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.2), rgba(2, 6, 23, 0.28));
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(14px);
+}
+.hl ion-icon {
+  flex-shrink: 0; font-size: 22px; padding: 8px; border-radius: 12px;
+  color: var(--accent); background: rgba(255, 255, 255, 0.12);
+}
+.hl-warm { --accent: #fdba74; }
+.hl-cool { --accent: #7dd3fc; }
+.hl-rain { --accent: #93c5fd; }
+.hl-wind { --accent: #5eead4; }
+.hl-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: rgba(255, 255, 255, 0.7); }
+.hl-value { font-size: 18px; font-weight: 800; color: var(--accent); line-height: 1.2; }
+.hl-when { font-size: 12px; color: rgba(255, 255, 255, 0.8); }
+
+/* Chart cards: glass, like the Weather tab */
 .chart-card {
-  background: var(--glass); border-radius: var(--card-radius);
-  box-shadow: var(--card-shadow); padding: 14px 0 8px; margin-bottom: 12px;
-  backdrop-filter: blur(12px);
+  padding: 14px 6px 8px; margin-bottom: 12px;
+  border-radius: var(--card-radius); color: #ffffff;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(2, 6, 23, 0.32));
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.25);
+  backdrop-filter: blur(14px);
 }
-.chart-title { display: flex; align-items: center; gap: 6px; padding: 0 14px 6px; font-size: 14px; font-weight: 700; color: var(--text-strong); }
-.chart-title ion-icon { color: var(--brand); font-size: 18px; }
-.chart-box { height: 230px; position: relative; padding: 0 10px; }
-.chart-box.short { height: 160px; }
-.scroll-hint { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.75); margin: 4px 0 0; }
+.chart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 0 10px 4px; }
+.chart-title { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 800; color: #ffffff; }
+.chart-title ion-icon { font-size: 18px; color: var(--sun); }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
+.chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.chart-legend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; }
+.lg-temp  { background: linear-gradient(90deg, #38bdf8, #fde047, #fb923c); }
+.lg-feels { background: repeating-linear-gradient(90deg, rgba(255,255,255,0.7) 0 4px, transparent 4px 7px); }
+.lg-night { height: 10px !important; width: 12px !important; background: rgba(2, 6, 23, 0.45); border: 1px solid rgba(255,255,255,0.25); }
+.lg-pop   { height: 10px !important; width: 10px !important; background: #38bdf8; }
+.lg-mm    { background: #a5f3fc; }
+.lg-wind  { background: #5eead4; }
+.lg-gust  { background: repeating-linear-gradient(90deg, rgba(204,251,241,0.8) 0 4px, transparent 4px 7px); }
 
-.day-list { background: var(--glass); border-radius: var(--card-radius); box-shadow: var(--card-shadow); overflow: hidden; backdrop-filter: blur(12px); }
+.chart-box { height: 190px; position: relative; padding: 0 4px; }
+.chart-box.tall { height: 270px; }
+.scroll-hint { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.75); margin: 10px 0 4px; }
+
+/* Day by day: tap a day to zoom the charts in */
+.day-list {
+  border-radius: var(--card-radius); overflow: hidden;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(2, 6, 23, 0.32));
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.25);
+  backdrop-filter: blur(14px);
+}
 .day-row {
-  display: grid; grid-template-columns: 82px 40px 1fr auto auto;
+  width: 100%; font: inherit; color: #ffffff; background: transparent; border: 0; cursor: pointer; text-align: left;
+  display: grid; grid-template-columns: 58px 40px 48px 34px minmax(0, 1fr) 34px;
   align-items: center; gap: 6px; padding: 8px 14px;
-  border-bottom: 1px solid #f1f5f9; font-size: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  transition: background 0.15s ease;
 }
 .day-row:last-child { border-bottom: none; }
-.day-name { font-weight: 700; color: var(--text-strong); }
+.day-row:hover, .day-row:active { background: rgba(255, 255, 255, 0.08); }
+.day-name { font-weight: 800; font-size: 15px; }
 .day-row img { width: 40px; height: 40px; }
-.day-desc { color: var(--text-muted); text-transform: capitalize; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.day-rain { display: flex; align-items: center; gap: 2px; color: #0284c7; font-size: 13px; font-weight: 600; }
-.day-temp { color: var(--text-muted); white-space: nowrap; }
-.day-temp strong { color: var(--text-strong); }
+.day-rain { display: flex; align-items: center; gap: 2px; color: #7dd3fc; font-size: 13px; font-weight: 700; }
+.day-min { text-align: right; color: rgba(255, 255, 255, 0.7); font-weight: 700; }
+.day-max { font-weight: 800; }
+.day-range { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); }
+.day-range span {
+  position: absolute; top: 0; bottom: 0; border-radius: 3px;
+  background: linear-gradient(90deg, #38bdf8, #fde047, #fb923c);
+}
 
 /* ---------- Assistant tab ---------- */
 .ai-context {
@@ -538,6 +610,64 @@ ion-tab-button.tab-selected ion-icon { color: var(--sun); }
 .ai-popup-body .chat-log { margin-top: 12px; }
 .ai-popup-foot .ask-bar { padding-bottom: 12px; }
 
+/* ---------- Time-slot details sheet ---------- */
+.sheet { position: fixed; inset: 0; z-index: 1001; }
+.sheet-backdrop { position: absolute; inset: 0; background: rgba(2, 6, 23, 0.45); opacity: 0; transition: opacity 0.25s ease; }
+.sheet-panel {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  max-height: 88vh; overflow-y: auto;
+  border-radius: 26px 26px 0 0;
+  background: linear-gradient(180deg, var(--sky-top), var(--sky-mid) 70%, var(--sky-bottom));
+  box-shadow: 0 -20px 50px rgba(2, 6, 23, 0.45);
+  color: #ffffff;
+  padding: 22px 18px calc(18px + var(--ion-safe-area-bottom, 0px));
+  transform: translateY(100%); transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sheet-panel::before {
+  content: ''; position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+  width: 40px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.4);
+}
+.sheet.open .sheet-backdrop { opacity: 1; }
+.sheet.open .sheet-panel { transform: none; }
+.sheet-close { position: absolute; top: 10px; right: 6px; --color: #ffffff; margin: 0; z-index: 1; }
+
+.d-top { padding-right: 40px; }
+.d-badge {
+  display: inline-block; padding: 4px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 800; letter-spacing: 0.4px;
+  background: rgba(125, 211, 252, 0.25); color: #bae6fd; border: 1px solid rgba(125, 211, 252, 0.4);
+}
+.d-badge.now { background: rgba(251, 191, 36, 0.25); color: #fde68a; border-color: rgba(251, 191, 36, 0.5); }
+.d-when { font-size: 22px; font-weight: 800; margin-top: 8px; letter-spacing: -0.3px; }
+.d-place { font-size: 13px; color: rgba(255, 255, 255, 0.75); margin-top: 2px; }
+
+.d-hero { display: flex; align-items: center; gap: 6px; margin: 6px 0 4px; }
+.d-hero img { width: 110px; height: 110px; margin: -8px -6px -8px -16px; filter: drop-shadow(0 8px 14px rgba(2, 6, 23, 0.35)); }
+.d-temp { font-size: 58px; font-weight: 200; line-height: 1; letter-spacing: -2px; }
+.d-temp span { font-size: 22px; font-weight: 400; letter-spacing: 0; vertical-align: top; margin-left: 4px; }
+.d-desc { font-size: 17px; font-weight: 700; text-transform: capitalize; margin-top: 4px; }
+.d-feels { font-size: 13px; color: rgba(255, 255, 255, 0.8); }
+
+.d-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.d-stat {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px; border-radius: 16px;
+  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.d-stat ion-icon { font-size: 22px; color: var(--sun); flex-shrink: 0; }
+.d-label { font-size: 12px; color: rgba(255, 255, 255, 0.75); font-weight: 600; }
+.d-value { font-size: 15px; font-weight: 800; }
+
+.d-nav { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 6px; }
+.d-nav ion-button { --color: #ffffff; font-weight: 700; text-transform: none; margin: 0; }
+.d-count { font-size: 13px; color: rgba(255, 255, 255, 0.75); font-weight: 600; }
+.d-ask {
+  --background: linear-gradient(140deg, #fbbf24, #f59e0b);
+  --background-activated: #f59e0b;
+  --color: #78350f; --border-radius: 16px; --box-shadow: 0 10px 24px rgba(245, 158, 11, 0.4);
+  height: 50px; margin: 4px 0 0; font-weight: 800; text-transform: none;
+}
+
 /* =========================================================
    Larger screens
    ========================================================= */
@@ -590,15 +720,17 @@ ion-tab-button.tab-selected ion-icon { color: var(--sun); }
   .welcome p { max-width: 460px; font-size: 17px; }
   .welcome-art { transform: scale(1.25); margin-bottom: 30px; }
 
-  /* Forecast tab: big temperature chart on top, rain chart + day list side by side */
+  /* Forecast tab: temperature across the top, rain + wind side by side, then the day list */
+  .fc-highlights { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .fc-grid {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 18px; align-items: start;
+    gap: 16px; align-items: start;
   }
-  .fc-temp { grid-column: 1 / -1; margin-bottom: 0; }
-  .fc-temp .chart-box { height: 300px; }
-  .fc-rain .chart-box.short { height: 262px; }
-  .fc-days .section-title { margin-top: 0; }
+  .fc-grid .chart-card { margin-bottom: 0; }
+  .fc-temp, .fc-days { grid-column: 1 / -1; }
+  .fc-temp .chart-box.tall { height: 330px; }
+  .fc-grid .chart-box { height: 220px; }
+  .fc-days .section-title { margin-top: 6px; }
   #daySelector { max-width: 760px; }
 
   /* Pop-up chat: a window in the bottom-right corner, like a website chat */
@@ -618,6 +750,17 @@ ion-tab-button.tab-selected ion-icon { color: var(--sun); }
   .ai-popup .bubble { max-width: 86%; }
   .ai-popup .ask-bar { max-width: none; }
   #aiFab { margin: 0 24px 24px 0; }
+
+  /* Time-slot details: a card in the middle of the screen */
+  .sheet-panel {
+    left: 50%; right: auto; bottom: auto; top: 50%;
+    width: 440px; max-height: calc(100vh - 80px);
+    border-radius: 26px; border: 1px solid rgba(255, 255, 255, 0.2);
+    transform: translate(-50%, -46%) scale(0.96); opacity: 0;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+  .sheet.open .sheet-panel { transform: translate(-50%, -50%); opacity: 1; }
+  .sheet-panel::before { display: none; }
 
   /* Bottom: compact tab bar and question box, centred */
   ion-tab-bar { max-width: 460px; margin-left: auto; margin-right: auto; }

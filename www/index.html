@@ -141,6 +141,17 @@
       </div>
     </div>
 
+    <!-- Details for one time slot (opened by tapping a card in "Next 24 hours") -->
+    <div id="detailSheet" class="sheet detail-sheet hidden" role="dialog" aria-modal="true" aria-label="Weather details">
+      <div class="sheet-backdrop" id="detailBackdrop"></div>
+      <div class="sheet-panel">
+        <ion-button id="detailClose" fill="clear" class="sheet-close" aria-label="Close">
+          <ion-icon slot="icon-only" name="close"></ion-icon>
+        </ion-button>
+        <div id="detailBody" class="detail-body"></div>
+      </div>
+    </div>
+
     <ion-footer class="ion-no-border">
       <!-- Assistant input (only shown on the Assistant tab) -->
       <div id="askBar" class="ask-bar hidden">
