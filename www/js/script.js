@@ -41,8 +41,13 @@ document.querySelectorAll('.quick-city').forEach((chip) => {
 });
 
 // Show the last searched place as the first quick-pick button (saved with localStorage)
-const lastCity = localStorage.getItem('lastCity');
-if (lastCity) {
+function showLastCityChip() {
+  const quickCities = document.getElementById('quickCities');
+  const old = quickCities.querySelector('.last-city');
+  if (old) old.remove();
+
+  const lastCity = localStorage.getItem('lastCity');
+  if (!lastCity) return;
   const chip = document.createElement('ion-chip');
   chip.className = 'quick-city last-city';
   chip.innerHTML = '<ion-icon name="time-outline"></ion-icon><ion-label></ion-label>';
@@ -51,8 +56,9 @@ if (lastCity) {
     cityInput.value = lastCity;
     handleSearch();
   });
-  document.getElementById('quickCities').prepend(chip);
+  quickCities.prepend(chip);
 }
+showLastCityChip();
 
 // Pressing Enter (or Search on the phone keyboard) also searches
 cityInput.addEventListener('keydown', (event) => {
@@ -181,6 +187,8 @@ function showCurrentWeather(data) {
 
   // Change the whole app's sky to match this weather
   setSky(condition);
+  document.getElementById('homePill').classList.remove('hidden');   // a place is showing: offer a way back
+  setTurbineSpeed(data.wind.speed);
   document.getElementById('brandSub').textContent = 'Showing ' + place;
 
   result.innerHTML = `
@@ -617,6 +625,7 @@ function showForecast() {
 
   // 3. Remove the old charts (from the previous search) before drawing new ones
   [tempChart, rainChart, windChart].forEach((chart) => { if (chart) chart.destroy(); });
+  tempChart = rainChart = windChart = null;   // the old charts are gone, don't draw on them again
   clearForecastSelection();
 
   // 4. Temperature: colour-changing line, night shading, icons and high/low labels
@@ -1734,4 +1743,66 @@ function updateSelectionCard() {
     openAiPopup();
     askAssistant(`What is the forecast for ${formatLocalDay(item.dt, tz)} at ${formatLocalHour(item.dt, tz)}?`);
   });
+}
+
+
+// =========================================================
+// Home: tap the app logo/name to go back to the first page
+// =========================================================
+// Keep the original start screens so they can be shown again later
+const welcomeScreen = result.querySelector('.welcome');
+const forecastStartHtml = forecastArea.innerHTML;
+const aiContextStartHtml = aiContext.innerHTML;
+const brandSubStart = document.getElementById('brandSub').textContent;
+
+document.getElementById('homeBtn').addEventListener('click', goHome);
+document.getElementById('homePill').addEventListener('click', goHome);
+
+function goHome() {
+  // Close anything that is open on top
+  if (detailOpen) closeDetail();
+  if (popupOpen) closeAiPopup();
+  if (isAsking) stopAssistant();
+
+  // Forget the searched place
+  appState.current = null;
+  appState.forecast = null;
+  [tempChart, rainChart, windChart].forEach((chart) => { if (chart) chart.destroy(); });
+  tempChart = rainChart = windChart = null;
+  clearForecastSelection();
+
+  // Back to the start screens
+  cityInput.value = '';
+  clearMessage();
+  showSkeleton(false);
+  result.innerHTML = '';
+  result.appendChild(welcomeScreen);
+  showLastCityChip();
+  forecastArea.innerHTML = forecastStartHtml;
+  document.body.className = 'sky-default';
+  document.getElementById('brandSub').textContent = brandSubStart;
+  document.getElementById('homePill').classList.add('hidden');   // already home
+  document.body.style.removeProperty('--turbine-duration');
+  document.body.style.removeProperty('--turbine-state');
+
+  // The assistant has no place any more
+  chatHistory = [];
+  aiContext.classList.remove('ready');
+  aiContext.innerHTML = aiContextStartHtml;
+  document.getElementById('aiPopupSub').textContent = 'Search for a place first';
+  if (chatLog.children.length > 1) addBubble('note', 'No place selected. Search for a town or city to ask more.');
+
+  showTab('weather');
+}
+
+
+// =========================================================
+// Wind turbines in the landscape spin at the real wind speed
+// (one full turn takes longer when the wind is light; they stop when calm)
+// =========================================================
+function setTurbineSpeed(windMs) {
+  const calm = windMs < 0.3;
+  const secondsPerTurn = Math.min(12, Math.max(0.8, 10 / Math.max(windMs, 0.1)));
+  document.body.style.setProperty('--turbine-duration', secondsPerTurn.toFixed(2) + 's');
+  document.body.style.setProperty('--turbine-state', calm ? 'paused' : 'running');
 }

@@ -103,6 +103,62 @@ body.sky-night      { --land-far: #1e1b4b; --land-mid: #15133a; --land-near: #0b
 body.sky-mist .land-far { opacity: 0.45; }
 body.sky-mist .land-mid { opacity: 0.7; }
 
+/* Extra landscape details */
+body.sky-default    { --land-haze: #3b5bc4; --water: #3b82f6; }
+body.sky-clear-day  { --land-haze: #7cc6e6; --water: #38bdf8; }
+body.sky-clouds-day { --land-haze: #8592a3; --water: #94a3b8; }
+body.sky-rain       { --land-haze: #46607c; --water: #4b6584; }
+body.sky-storm      { --land-haze: #5b4596; --water: #6d5bb3; }
+body.sky-mist       { --land-haze: #a3afbd; --water: #9aa8b8; }
+body.sky-night      { --land-haze: #2b2766; --water: #312e81; }
+
+.land-haze { fill: var(--land-haze); opacity: 0.45; transition: fill 0.8s ease; }
+.land-tree-mid { fill: var(--land-near); opacity: 0.85; transition: fill 0.8s ease; }
+
+/* River with a gentle shimmer */
+.river { fill: var(--water); opacity: 0.85; transition: fill 0.8s ease; }
+.river-shine {
+  fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 2; stroke-linecap: round;
+  stroke-dasharray: 8 12; animation: shimmer 3s linear infinite;
+}
+body.sky-night .river-shine { stroke: rgba(254, 252, 232, 0.35); }
+@keyframes shimmer { to { stroke-dashoffset: -40; } }
+
+/* Wind turbines: the blade speed is set from the real wind speed (JavaScript) */
+.turbine-tower, .turbine-hub { fill: rgba(255, 255, 255, 0.85); }
+.blades path { fill: rgba(255, 255, 255, 0.9); }
+body.sky-night .turbine-tower, body.sky-night .turbine-hub, body.sky-night .blades path { fill: rgba(203, 213, 225, 0.45); }
+body.sky-mist .turbine { opacity: 0.5; }
+.blades { animation: spin var(--turbine-duration, 6s) linear infinite; animation-play-state: var(--turbine-state, running); }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Birds: clear and cloudy days */
+.sky-birds { position: absolute; top: 20%; left: 0; width: 110px; opacity: 0; transition: opacity 1s ease; animation: birds-fly 45s linear infinite; }
+body.sky-clear-day .sky-birds, body.sky-clouds-day .sky-birds, body.sky-default .sky-birds { opacity: 0.75; }
+.sky-birds path { fill: none; stroke: #0f172a; stroke-width: 2; stroke-linecap: round; }
+body.sky-clouds-day .sky-birds path { stroke: #1e293b; }
+.bird { transform-box: fill-box; transform-origin: center; animation: flap 0.6s ease-in-out infinite alternate; }
+.bird.b2 { animation-delay: 0.2s; } .bird.b3 { animation-delay: 0.4s; }
+@keyframes flap { from { transform: scaleY(1); } to { transform: scaleY(0.4); } }
+@keyframes birds-fly { from { transform: translate(-140px, 0); } 50% { transform: translate(50vw, -20px); } to { transform: translate(105vw, 10px); } }
+
+/* Hot-air balloon: clear days */
+.balloon {
+  position: absolute; top: 16%; left: 8%; width: 44px; opacity: 0;
+  transition: opacity 1s ease; animation: balloon-float 30s ease-in-out infinite alternate;
+  filter: drop-shadow(0 6px 10px rgba(2, 6, 23, 0.25));
+}
+body.sky-clear-day .balloon { opacity: 0.95; }
+@keyframes balloon-float { from { transform: translate(0, 0); } 50% { transform: translate(18vw, -18px); } to { transform: translate(34vw, 8px); } }
+
+/* Fireflies: night */
+.fireflies circle { fill: #fde047; opacity: 0; filter: drop-shadow(0 0 4px #fde047); }
+body.sky-night .fireflies circle { animation: firefly 3.5s ease-in-out infinite; }
+.fireflies circle:nth-child(2) { animation-delay: 0.7s; } .fireflies circle:nth-child(3) { animation-delay: 1.4s; }
+.fireflies circle:nth-child(4) { animation-delay: 2.1s; } .fireflies circle:nth-child(5) { animation-delay: 2.8s; }
+.fireflies circle:nth-child(6) { animation-delay: 1s; }
+@keyframes firefly { 0%, 100% { opacity: 0; transform: translate(0, 0); } 50% { opacity: 1; transform: translate(6px, -8px); } }
+
 /* Village windows: lit at night only */
 .village-lights rect { fill: var(--land-near); transition: fill 0.8s ease; }
 body.sky-night .village-lights rect { fill: #fde68a; filter: drop-shadow(0 0 4px rgba(253, 224, 71, 0.9)); animation: twinkle 5s ease-in-out infinite; }
@@ -168,14 +224,30 @@ body.sky-rain .sky-fog { opacity: 0.45; }
   --border-width: 0;
   --color: #ffffff;
 }
-.brand { display: flex; align-items: center; gap: 10px; padding: 6px 16px 2px; }
-.brand-logo {
-  width: 40px; height: 40px; border-radius: 13px;
-  display: grid; place-items: center;
-  background: linear-gradient(140deg, #fde68a, #f59e0b);
-  box-shadow: 0 6px 16px rgba(245, 158, 11, 0.4);
+.brand {
+  display: flex; align-items: center; gap: 10px; padding: 6px 16px 2px;
+  background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer;
 }
-.brand-logo ion-icon { font-size: 24px; color: #7c2d12; }
+.brand:active .brand-logo { transform: scale(0.92); }
+.brand-logo { transition: transform 0.15s ease; }
+.home-pill {
+  --background: rgba(255, 255, 255, 0.16);
+  --background-hover: rgba(255, 255, 255, 0.26);
+  --color: #ffffff;
+  --border-radius: 999px;
+  --padding-start: 12px; --padding-end: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 999px;
+  height: 36px; margin-right: 12px;
+  font-weight: 700; text-transform: none; letter-spacing: 0;
+  backdrop-filter: blur(10px);
+}
+.home-pill ion-icon { color: var(--sun); margin-right: 4px; }
+/* Space between the app name and the Home button */
+.app-toolbar ion-buttons { margin-left: 16px; }
+.brand-logo {
+  width: 42px; height: 42px; flex-shrink: 0;
+  filter: drop-shadow(0 6px 12px rgba(2, 6, 23, 0.35));
+}
 .brand-name { font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: #ffffff; }
 .brand-sub { font-size: 12px; color: rgba(255, 255, 255, 0.75); margin-top: 1px; }
 
