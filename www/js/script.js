@@ -511,6 +511,21 @@ function setSky(condition) {
   else if (id === 800) sky = 'sky-clear-day';
   else sky = 'sky-clouds-day';
   document.body.className = sky;
+  setPlaneMessage(sky);
+}
+
+// The plane's banner message for each kind of weather
+function setPlaneMessage(sky) {
+  const messages = {
+    'sky-default': 'Search any city! 🔍',
+    'sky-clear-day': 'Perfect day outside! 😎',
+    'sky-clouds-day': 'The sun is on a break ☁️',
+    'sky-rain': 'Bring an umbrella! ☔',
+    'sky-storm': 'Flights delayed… except me ⚡',
+    'sky-mist': "Can't see a thing! 🌫️",
+    'sky-night': 'Good night! 🌙'
+  };
+  document.getElementById('planeMessage').textContent = messages[sky] || messages['sky-default'];
 }
 
 // ---------- Skeleton: grey placeholder shapes while loading ----------
@@ -1780,6 +1795,7 @@ function goHome() {
   showLastCityChip();
   forecastArea.innerHTML = forecastStartHtml;
   document.body.className = 'sky-default';
+  setPlaneMessage('sky-default');
   document.getElementById('brandSub').textContent = brandSubStart;
   document.getElementById('homePill').classList.add('hidden');   // already home
   document.body.style.removeProperty('--turbine-duration');

@@ -159,6 +159,52 @@ body.sky-night .fireflies circle { animation: firefly 3.5s ease-in-out infinite;
 .fireflies circle:nth-child(6) { animation-delay: 1s; }
 @keyframes firefly { 0%, 100% { opacity: 0; transform: translate(0, 0); } 50% { opacity: 1; transform: translate(6px, -8px); } }
 
+/* ---------- A little plane towing a banner ---------- */
+.plane-flight {
+  position: absolute; top: 24%; left: 0;
+  animation: plane-fly 22s linear infinite; animation-delay: 1s;
+  transform: translateX(-420px);
+}
+.plane-bob { display: flex; align-items: center; animation: plane-bob 3s ease-in-out infinite; }
+.plane { width: 70px; height: 34px; }
+.plane-body { fill: #f8fafc; }
+.plane-wing { fill: #ef4444; }
+.plane-tail { fill: #ef4444; }
+.plane-window { fill: #7dd3fc; }
+.propeller { fill: #475569; transform-box: fill-box; transform-origin: center; animation: propeller 0.15s linear infinite; }
+.nav-light { opacity: 0; }
+.plane-rope { width: 40px; height: 10px; margin: 0 -2px; }
+.plane-rope path { fill: none; stroke: rgba(255, 255, 255, 0.7); stroke-width: 1.2; }
+.plane-banner {
+  position: relative; padding: 6px 16px 6px 12px;
+  background: #fef3c7; color: #7c2d12;
+  font-size: 13px; font-weight: 800; white-space: nowrap;
+  border-radius: 4px 0 0 4px;
+  clip-path: polygon(0 0, 100% 0, 94% 50%, 100% 100%, 0 100%);
+  box-shadow: 0 6px 12px rgba(2, 6, 23, 0.2);
+  transform-origin: right center;
+  animation: banner-wave 1.2s ease-in-out infinite alternate;
+}
+/* Night: a dark plane with blinking wing lights */
+body.sky-night .plane-body { fill: #334155; }
+body.sky-night .plane-wing, body.sky-night .plane-tail { fill: #1e293b; }
+body.sky-night .plane-window { fill: #fde68a; }
+body.sky-night .plane-banner { background: #1e1b4b; color: #fde68a; box-shadow: 0 0 10px rgba(253, 230, 138, 0.25); }
+body.sky-night .nav-light { animation: blink 1.2s steps(1) infinite; }
+.nav-light.red { fill: #ef4444; } .nav-light.green { fill: #22c55e; animation-delay: 0.6s !important; }
+/* Mist: the plane fades into the fog */
+body.sky-mist .plane-flight { opacity: 0.5; }
+
+@keyframes plane-fly {
+  0%   { transform: translateX(-420px); }
+  72.7% { transform: translateX(calc(100vw + 40px)); }
+  100% { transform: translateX(calc(100vw + 40px)); }   /* waits off-screen before the next flight */
+}
+@keyframes plane-bob { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-8px) rotate(1deg); } }
+@keyframes propeller { 0% { transform: scaleY(1); } 50% { transform: scaleY(0.15); } 100% { transform: scaleY(1); } }
+@keyframes banner-wave { from { transform: skewY(-2deg); } to { transform: skewY(2deg); } }
+@keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
 /* Village windows: lit at night only */
 .village-lights rect { fill: var(--land-near); transition: fill 0.8s ease; }
 body.sky-night .village-lights rect { fill: #fde68a; filter: drop-shadow(0 0 4px rgba(253, 224, 71, 0.9)); animation: twinkle 5s ease-in-out infinite; }
